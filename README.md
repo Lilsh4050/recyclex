@@ -7,7 +7,7 @@ Repair It. Reuse It. Recycle It.
 1. Create a free project at supabase.com.
 2. In the Supabase SQL Editor, run these files in order, once each:
    `supabase/migrations/0001_schema.sql`, `0002_security.sql`, `0003_workflow.sql`,
-   `0004_hardening.sql`.
+   `0004_hardening.sql`, `0005_features.sql`.
    Never run anything from `supabase/tests` on Supabase.
 3. Authentication > Sign In / Providers > Email: keep **Confirm email** ON. Technician accounts are linked by
    confirmed email, so turning it off would let anyone claim an invite.
@@ -16,6 +16,11 @@ Repair It. Reuse It. Recycle It.
    Set up custom SMTP before real users sign up.
 6. Copy `.env.example` to `.env` and add the project URL and anon key.
 7. `npm install`, then `npm run dev`.
+
+### AI assistant (optional)
+
+Deploy `supabase/functions/assistant`, then add the function secrets `ANTHROPIC_API_KEY` and `SITE_URL` (your site address).
+Without a key the page says the assistant is off and shows a fixed safety checklist.
 
 ### Make yourself platform admin (verifies service centers)
 
@@ -42,16 +47,14 @@ Import the GitHub repository, add the two `VITE_` variables, deploy. Then update
 
 ## Status
 
-Built: sign-up and roles, center registration and verification, repair requests, distribution by PIN and
-category, quotations and selection, technician invite and assignment, overlap prevention, start code,
-extra-cost approval, completion, ratings, in-app notifications, cancellation.
+Built: three portals plus admin, quotations and selection, tracking, photo and video uploads, maps, reschedule,
+release and cancel, technician time off, inspections, extra-cost approval, invoices, ratings and reviews,
+complaints, sell and recycle, saved addresses, analytics, AI assistant (needs a key), draft policy pages.
 
-Security: `tests/run.sh` attacks the API on a local database (needs PostgreSQL 16, a `postgres` password of `local-test-only` and `.tools/postgrest` 12.2.3). See SECURITY_AUDIT.md.
-Not yet tested: against a real Supabase project, or clicked through in a browser.
+Tests: `tests/run.sh` attacks the API on a local database; `tests/e2e/run.sh` clicks through the app. Both need
+PostgreSQL 16, a `postgres` password of `local-test-only` and `.tools/postgrest` 12.2.3. See SECURITY_AUDIT.md.
+Not yet tested: against the live Supabase project.
 
-Pending: photo/video uploads, saved addresses and profile editing, editing technicians and center details,
-AI troubleshooting assistant, rescheduling, reopening when a center cannot fulfil a job, technician breaks and
-travel time, exception statuses, inspection records, completion code, invoices, warranties, complaints,
-review text display, analytics, search and filters, maps with center locations, email/SMS, sell and recycle.
-
-Known limits: screens refresh every 15 seconds (no Realtime yet). "Nearby" means matching PIN code.
+Pending: email and SMS messages, completion code, travel time between jobs, technician photos, live updates
+(screens refresh every 15 seconds), admin MFA, processing of deletion requests, service center agreement,
+technician terms, retention policy, backups and monitoring. "Nearby" means matching PIN code.

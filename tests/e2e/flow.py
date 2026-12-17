@@ -1,0 +1,89 @@
+# Clicks through a whole repair in all four roles and records every error shown on screen.
+import datetime, subprocess
+from playwright.sync_api import sync_playwright
+U = 'http://127.0.0.1:4000'; problems = []
+def sql(q): return subprocess.run(['psql','-h','127.0.0.1','-U','postgres','-d','rx_test','-qtAX','-c',q],capture_output=True,text=True,check=True).stdout.strip()
+day = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+with sync_playwright() as pw:
+    br = pw.chromium.launch(args=['--no-proxy-server'])
+    def person(name, role):
+        pg = br.new_context(viewport={'width':1280,'height':900}).new_page(); pg.set_default_timeout(8000)
+        pg.on('pageerror', lambda e: problems.append(f'{name} JS: {e}'))
+        pg.on('dialog', lambda d: d.accept())
+        pg.goto(U + '/auth'); pg.get_by_role('button', name='Create a new account').click()
+        pg.get_by_label('I am a').select_option(role); pg.get_by_label('Full name').fill(name); pg.get_by_label('Phone number').fill('9999999999')
+        pg.get_by_label('Email').fill(f'{name}@t.test'); pg.get_by_label('Password').fill('Passw0rd!x'); pg.get_by_label('I agree').check()
+        pg.get_by_role('button', name='Sign up').click(); pg.locator('aside').wait_for()
+        return pg
+    def nav(pg, label, shot=None):
+        pg.locator('aside nav').get_by_role('link', name=label, exact=True).click(); pg.wait_for_timeout(900)
+        for t in pg.locator('.error').all_inner_texts(): problems.append(f'{label}: {t}')
+        if shot: pg.screenshot(path=f'/tmp/e2e/{shot}.png', full_page=True)
+    def press(pg, name):
+        pg.get_by_role('button', name=name, exact=True).first.click(); pg.wait_for_timeout(900)
+        for t in pg.locator('.error').all_inner_texts(): problems.append(f'after "{name}": {t}')
+    def step(label, fn):
+        try: fn(); print('ok  ', label)
+        except Exception as e: print('FAIL', label, str(e).split('\n')[0][:200]); problems.append(label)
+
+    pub = br.new_page(); pub.goto(U + '/'); pub.wait_for_timeout(500); pub.screenshot(path='/tmp/e2e/landing.png', full_page=True)
+    center = person('center', 'center_admin')
+    def register():
+        for l, v in [('Business name','Fix Hub'),('Business phone','9000000000'),('Business address','1 Road'),('PIN code','302017'),('PIN codes you serve (comma separated)','302017')]:
+            center.get_by_label(l, exact=True).fill(v)
+        center.get_by_label('Washing Machine').check(); press(center, 'Register')
+    step('center registers', register)
+    admin = person('admin', 'customer'); sql("update profiles set role='platform_admin' where full_name='admin'"); admin.reload(); admin.wait_for_timeout(900)
+    step('admin verifies', lambda: press(admin, 'Verify'))
+    def techadd():
+        nav(center, 'Technicians'); center.get_by_text('Add a technician').click()
+        center.get_by_label('Email (they sign up with this)').fill('tech@t.test'); center.get_by_label('Name', exact=True).fill('Ravi'); center.get_by_label('Phone', exact=True).fill('9000000001')
+        center.get_by_label('Washing Machine').check(); center.get_by_label('Sun', exact=True).check(); press(center, 'Add technician')
+    step('center adds technician', techadd)
+    tech = person('tech', 'customer')
+    step('technician accepts invite', lambda: (press(tech, 'Accept invitation'), tech.wait_for_timeout(1500)))
+    cust = person('cust', 'customer')
+    def raise_():
+        nav(cust, 'Raise request'); cust.get_by_label('Category').select_option('Washing Machine')
+        for l, v in [('Brand','Acme'),('What is the problem?','The drum does not spin at all'),('Date',day),('From','10:00'),('To','18:00'),('Complete address','2 Street'),('Area / locality','Jagatpura'),('PIN code','302017')]:
+            cust.get_by_label(l, exact=True).fill(v)
+        press(cust, 'Send request'); cust.wait_for_url('**/request/**')
+    step('customer raises request', raise_)
+    def quote():
+        nav(center, 'Requests & quotes', 'center-requests'); center.get_by_text('Send quotation', exact=True).first.click()
+        center.get_by_label('Estimated repair cost (₹)').fill('500'); center.get_by_label('Inspection charge (₹)').fill('100')
+        center.get_by_label('Visit date and time (India time)').fill(day + 'T11:00'); center.get_by_label('Warranty (only if offered)').fill('30 days'); press(center, 'Send quotation')
+    step('center quotes', quote)
+    step('customer selects quote', lambda: (cust.reload(), cust.wait_for_timeout(1500), press(cust, 'Select this center'), cust.screenshot(path='/tmp/e2e/customer-request.png', full_page=True)))
+    step('center assigns', lambda: (nav(center, 'Jobs & invoices'), press(center, 'Assign technician'), center.screenshot(path='/tmp/e2e/center-jobs.png', full_page=True)))
+    def work():
+        nav(tech, 'My jobs', 'tech-jobs'); press(tech, 'I am on the way')
+        tech.get_by_label('Start code from the customer').fill(sql("select code from job_otps")); press(tech, 'Start work')
+        tech.get_by_text('Inspection report', exact=True).click(); tech.get_by_label('Appliance condition').fill('Fair'); tech.get_by_label('Problem found').fill('Belt broken'); tech.get_by_label('Suggested repair').fill('Replace belt'); press(tech, 'Save report')
+        tech.get_by_text('Request extra cost').click(); tech.get_by_label('Extra amount (₹)').fill('200'); tech.get_by_label('Reason and parts needed').fill('New belt'); press(tech, 'Ask customer')
+    step('technician works', work)
+    step('customer approves extra', lambda: (cust.reload(), cust.wait_for_timeout(1500), press(cust, 'Approve')))
+    step('technician completes', lambda: (tech.reload(), tech.wait_for_timeout(1200), tech.get_by_text('Complete the job').click(), tech.get_by_label('Final cost charged (₹)').fill('800'), press(tech, 'Mark completed')))
+    def invoice():
+        center.reload(); center.wait_for_timeout(1500); center.get_by_text('Create invoice for').click()
+        center.get_by_label('Parts (₹)').fill('200'); center.get_by_label('Labour (₹)').fill('500'); press(center, 'Issue invoice')
+    step('center invoices', invoice)
+    def rate():
+        cust.reload(); cust.wait_for_timeout(1500); press(cust, 'Submit rating')
+        cust.get_by_text('Complaints (0)').click(); cust.get_by_label('What happened?').fill('Still noisy'); press(cust, 'File complaint')
+        cust.screenshot(path='/tmp/e2e/customer-done.png', full_page=True)
+    step('customer rates and complains', rate)
+    def sell():
+        nav(cust, 'Sell or recycle'); cust.get_by_text('New request').click(); cust.get_by_label('Brand').fill('Acme'); cust.get_by_label('Condition', exact=True).fill('Old but working')
+        cust.get_by_label('PIN code').fill('302017'); cust.get_by_label('Pickup address').fill('2 Street'); press(cust, 'Send request')
+        nav(center, 'Resale & recycling'); center.get_by_label('You will pay (₹)').fill('900'); press(center, 'Send offer')
+        cust.reload(); cust.wait_for_timeout(1500); press(cust, 'Accept')
+        center.reload(); center.wait_for_timeout(1500); center.get_by_label('Pickup date and collector').fill('Friday, Ravi'); press(center, 'Mark pickup scheduled')
+    step('sell flow', sell)
+    for who, pages in [(cust, ['Dashboard','AI assistant','Service history','Profile']), (center, ['Dashboard','Calendar','Complaints','Business profile','Settings']), (tech, ['History & ratings','Profile']), (admin, ['Administration'])]:
+        for label in pages: step('page ' + label, lambda: nav(who, label, f'p-{pages[0][:3]}-{label.split()[0]}'))
+    step('assistant offline fallback', lambda: (nav(cust, 'AI assistant'), press(cust, 'Start'), cust.get_by_label('Describe the problem').fill('It will not start'), cust.get_by_role('button', name='Send').click(), cust.get_by_text('fixed text, not AI').wait_for()))
+    cust.set_viewport_size({'width':390,'height':800}); cust.get_by_role('button', name='Menu').click(); cust.screenshot(path='/tmp/e2e/mobile.png')
+    print('final status:', sql('select status from repair_requests'), '| invoices', sql('select count(*) from invoices'), '| disposal', sql('select status from disposals'))
+    br.close()
+print('PROBLEMS:', *dict.fromkeys(problems), sep='\n  ')

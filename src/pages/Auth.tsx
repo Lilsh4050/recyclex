@@ -1,50 +1,63 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { Field, Form } from '../lib/ui'
+import { Field, Form, Select } from '../lib/ui'
 
 export default function Auth() {
-  const [signup, setSignup] = useState(false)
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
   const [message, setMessage] = useState('')
 
   async function submit(f: FormData) {
     const email = String(f.get('email')), password = String(f.get('password'))
-    if (!signup) {
+    if (mode === 'forgot') {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+      if (error) throw error
+      setMessage('If that account exists, a reset link has been sent.')
+    } else if (mode === 'login') {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
-      return
+    } else {
+      const { data, error } = await supabase.auth.signUp({
+        email, password, options: { emailRedirectTo: window.location.origin, data: { full_name: f.get('name'), phone: f.get('phone'), role: f.get('role') } },
+      })
+      if (error) throw error
+      if (!data.session) setMessage('Check your email and open the confirmation link, then log in.')
     }
-    const { data, error } = await supabase.auth.signUp({
-      email, password,
-      options: { emailRedirectTo: window.location.origin, data: { full_name: f.get('name'), phone: f.get('phone'), role: f.get('role') } },
-    })
-    if (error) throw error
-    if (!data.session) setMessage('Check your email and open the confirmation link, then log in.')
   }
-
+  const go = (m: typeof mode) => { setMode(m); setMessage('') }
   return (
     <main className="narrow">
-      <h1>{signup ? 'Create your account' : 'Log in to ReCycleX'}</h1>
+      <h1>{mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Welcome back'}</h1>
       <div className="card">
-        <Form onSubmit={submit} submit={signup ? 'Sign up' : 'Log in'}>
-          {signup && <>
-            <label>I am a
-              <select name="role">
-                <option value="customer">Customer</option>
-                <option value="center_admin">Service center owner</option>
-              </select>
-            </label>
-            <Field label="Full name" name="name" />
+        <Form key={mode} onSubmit={submit} submit={mode === 'signup' ? 'Sign up' : mode === 'forgot' ? 'Send reset link' : 'Log in'}>
+          {mode === 'signup' && <>
+            <Select label="I am a" name="role" options={[['customer', 'Customer'], ['center_admin', 'Service center owner']]} />
+            <Field label="Full name" name="name" maxLength={100} />
             <Field label="Phone number" name="phone" type="tel" pattern="[0-9]{10}" placeholder="10 digits" />
-            <p className="muted">Technicians: choose Customer and use the email your service center added, then accept the invitation.</p>
+            <p className="muted">Technicians: choose Customer, use the email your service center added, then accept the invitation.</p>
           </>}
           <Field label="Email" name="email" type="email" />
-          <Field label="Password" name="password" type="password" minLength={8} />
+          {mode !== 'forgot' && <Field label="Password" name="password" type="password" minLength={8} />}
+          {mode === 'signup' && <label className="check"><input type="checkbox" required />I agree to the draft <Link to="/legal/terms">terms</Link>&nbsp;and&nbsp;<Link to="/legal/privacy">privacy notice</Link></label>}
         </Form>
-        {message && <p className="success">{message}</p>}
-        <button className="link" onClick={() => { setSignup(!signup); setMessage('') }}>
-          {signup ? 'I already have an account' : 'Create a new account'}
-        </button>
+        {message && <p className="success" role="status">{message}</p>}
+        <div className="row">
+          <button className="link" onClick={() => go(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Create a new account' : 'Back to log in'}</button>
+          {mode === 'login' && <button className="link" onClick={() => go('forgot')}>Forgot password?</button>}
+        </div>
       </div>
     </main>
+  )
+}
+
+export function NewPassword({ done }: { done: () => void }) {
+  return (
+    <main className="narrow"><h1>Choose a new password</h1><div className="card">
+      <Form submit="Save password" onSubmit={async f => {
+        const { error } = await supabase.auth.updateUser({ password: String(f.get('password')) })
+        if (error) throw error
+        await supabase.auth.signOut({ scope: 'others' }); done()
+      }}><Field label="New password" name="password" type="password" minLength={8} /></Form>
+    </div></main>
   )
 }

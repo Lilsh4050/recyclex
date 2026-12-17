@@ -17,4 +17,4 @@ PGRST_DB_URI="postgres://authenticator:local-test-only@127.0.0.1:5432/rx_test" P
   .tools/postgrest > /tmp/postgrest.log 2>&1 &
 PID=$!; trap 'kill $PID' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null --noproxy '*' http://127.0.0.1:3999/ && break; sleep 0.2; done
-node --test --test-concurrency=1 --test-reporter=spec tests/security.test.mjs
+if [ -n "${RUN:-}" ]; then bash -c "$RUN"; else node --test --test-concurrency=1 --test-reporter=spec tests/security.test.mjs; fi

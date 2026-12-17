@@ -2,11 +2,11 @@ import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react'
 
 export const CATEGORIES = ['Air Conditioner', 'Refrigerator', 'Washing Machine', 'Television', 'Microwave', 'Laptop',
   'Desktop Computer', 'Mobile Phone', 'Water Purifier', 'Geyser', 'Other']
-
 export const money = (n: number) => '₹' + Number(n).toLocaleString('en-IN')
 export const when = (s: string) => new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })
 /** Reads a datetime-local value as India time, whatever the device is set to. */
 export const fromIST = (local: string) => new Date(local + '+05:30').toISOString()
+export const istDay = (s: string | number | Date) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 /** Loads data, and reloads it every 15 seconds so that other people's updates appear. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -30,41 +30,49 @@ export async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: 
   return data as T
 }
 
-export function Form({ onSubmit, submit, children, confirm }: {
-  onSubmit: (f: FormData) => Promise<void>; submit: string; children?: ReactNode; confirm?: string
+export function Form({ onSubmit, submit, children, confirm, kind }: {
+  onSubmit: (f: FormData) => Promise<void>; submit: string; children?: ReactNode; confirm?: string; kind?: 'secondary' | 'danger'
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
   async function handle(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     if (confirm && !window.confirm(confirm)) return
-    setBusy(true); setError('')
-    try { await onSubmit(form) } catch (err) { setError((err as Error).message) }
+    setBusy(true); setError(''); setDone(false)
+    try { await onSubmit(form); setDone(true); setTimeout(() => setDone(false), 3000) } catch (err) { setError((err as Error).message) }
     setBusy(false)
   }
   return (
     <form onSubmit={handle}>
       {children}
       {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? 'Please wait…' : submit}</button>
+      <button className={kind} disabled={busy}>{busy ? 'Please wait…' : submit}</button>
+      {done && <span className="done" role="status"> ✓ Done</span>}
     </form>
   )
 }
 
 export function Field({ label, name, type = 'text', required = true, ...rest }: {
-  label: string; name: string; type?: string; required?: boolean; defaultValue?: string; placeholder?: string
-  pattern?: string; min?: string | number; max?: string | number; minLength?: number
+  label: string; name: string; type?: string; required?: boolean; defaultValue?: string | number; placeholder?: string
+  pattern?: string; min?: string | number; max?: string | number; minLength?: number; maxLength?: number; step?: string
 }) {
   return (
     <label>{label}
       {type === 'textarea'
-        ? <textarea name={name} required={required} rows={3} minLength={rest.minLength} />
+        ? <textarea name={name} required={required} rows={3} minLength={rest.minLength} maxLength={rest.maxLength ?? 1000} defaultValue={rest.defaultValue} placeholder={rest.placeholder} />
         : <input name={name} type={type} required={required} {...rest} />}
     </label>
   )
 }
-
+export function Select({ label, name, options, defaultValue }: { label: string; name: string; options: (string | [string, string])[]; defaultValue?: string }) {
+  return (
+    <label>{label}<select name={name} defaultValue={defaultValue} required>
+      {options.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{t}</option> })}
+    </select></label>
+  )
+}
 export function Checks({ label, name, options, checked = [] }: { label: string; name: string; options: [string, string][]; checked?: string[] }) {
   return (
     <fieldset><legend>{label}</legend>
@@ -74,12 +82,20 @@ export function Checks({ label, name, options, checked = [] }: { label: string; 
     </fieldset>
   )
 }
-
 export const Badge = ({ status }: { status: string }) => <span className={`badge ${status}`}>{status.replace(/_/g, ' ')}</span>
-
+export const Stats = ({ items }: { items: [string, string | number][] }) =>
+  <div className="stats">{items.map(([k, v]) => <div className="card" key={k}><span className="muted">{k}</span><p className="price">{v}</p></div>)}</div>
+export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>
 export function State({ data, error, empty }: { data: unknown; error: string; empty?: string }) {
   if (error) return <p className="error" role="alert">{error}</p>
   if (data === undefined) return <p className="muted">Loading…</p>
-  if (empty && Array.isArray(data) && data.length === 0) return <p className="empty">{empty}</p>
+  if (empty && Array.isArray(data) && data.length === 0) return <Empty>{empty}</Empty>
   return null
+}
+export const STEPS = ['waiting_quotes', 'quotes_received', 'center_selected', 'technician_assigned', 'on_the_way', 'work_started', 'completed', 'closed']
+export function Progress({ status }: { status: string }) {
+  if (status === 'cancelled') return <p className="warning">This request was cancelled.</p>
+  const labels = ['Submitted', 'Quotations', 'Center selected', 'Technician assigned', 'On the way', 'Work started', 'Completed', 'Closed']
+  const at = STEPS.indexOf(status)
+  return <ol className="steps">{labels.map((l, i) => <li key={l} className={i <= at ? 'on' : ''} aria-current={i === at ? 'step' : undefined}>{l}</li>)}</ol>
 }

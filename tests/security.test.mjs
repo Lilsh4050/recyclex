@@ -189,3 +189,75 @@ test('F10 five wrong start codes do not leave the job stuck for ever', async () 
   const fresh = sql(`select code from job_otps where request_id='${J.b}'`)
   assert.equal(await must(rpc(U.tB, 'update_job', { p_request: J.b, p_status: 'work_started', p_otp: fresh })), true)
 })
+
+// ---------- Added features ----------
+const asUser = (who, q) => { try { return { ok: true, out: sql(`set role authenticated; select set_config('request.jwt.claims','{"sub":"${who.id}"}',false); ${q}`).split('\n').slice(1).join('\n') } } catch { return { ok: false, out: '' } } }
+
+test('G01 private files: only the people on the job', async () => {
+  const c = user('g1@t.test'), r = await must(rpc(c, 'submit_request', request()))
+  const put = (who, kind) => asUser(who, `insert into storage.objects (bucket_id, name) values ('job-media', '${r}/${kind}-11111111-1111-1111-1111-111111111111.jpg')`).ok
+  assert.equal(put(U.b, 'problem'), false, 'stranger upload')
+  assert.equal(put(c, 'after'), false, 'customer cannot add technician evidence')
+  assert.equal(put(c, 'problem'), true, 'owner upload')
+  const count = who => asUser(who, `select count(*) from storage.objects where name like '${r}/%'`).out
+  assert.equal(count(c), '1'); assert.equal(count(U.cA), '1'); assert.equal(count(U.b), '0'); assert.equal(count(U.tA), '0')
+})
+test('G02 invoice and complaint stay with their parties', async () => {
+  const bill = { p_request: J.a, p_parts: 300, p_labour: 200, p_inspection: 100, p_discount: 0, p_warranty_until: null }
+  await denied(rpc(U.cB, 'issue_invoice', bill), 'rival invoice')
+  await denied(rpc(U.cA, 'issue_invoice', { ...bill, p_parts: 9000 }), 'wrong total')
+  await must(rpc(U.cA, 'issue_invoice', bill))
+  await denied(http(U.b, `/invoices?request_id=eq.${J.a}`), 'other customer')
+  await denied(rpc(U.b, 'file_complaint', { p_request: J.a, p_kind: 'Other', p_message: 'not my job' }), 'complain about others')
+  await must(rpc(U.a, 'file_complaint', { p_request: J.a, p_kind: 'Other', p_message: 'Noise remains' }))
+  const id = sql(`select id from complaints where request_id='${J.a}'`)
+  await denied(rpc(U.cB, 'respond_complaint', { p_id: id, p_response: 'x' }), 'rival reply')
+  await must(rpc(U.cA, 'respond_complaint', { p_id: id, p_response: 'We will revisit' }))
+  await denied(http(U.cB, `/complaints?id=eq.${id}`), 'rival read')
+  await denied(rpc(U.a, 'submit_rating', { p_request: J.a, p_technician: 5, p_center: 5, p_review: null, p_details: { punctuality: 9 } }), 'score out of range')
+  await must(rpc(U.a, 'submit_rating', { p_request: J.a, p_technician: 5, p_center: 4, p_review: 'Good', p_details: { punctuality: 5 } }))
+})
+test('G03 a released job reopens and the releasing center loses access', async () => {
+  const c = user('g3@t.test'), r = await book(c, U.cA, '12:00')
+  await denied(rpc(U.cB, 'release_job', { p_request: r, p_reason: 'x' }), 'rival release')
+  await must(rpc(U.cA, 'release_job', { p_request: r, p_reason: 'No parts' }))
+  await denied(http(U.cA, `/request_private?request_id=eq.${r}`), 'contacts after release')
+  await denied(http(U.cA, `/repair_requests?id=eq.${r}`), 'request after release')
+  const q = await get(c, `/service_quotations?request_id=eq.${r}`)
+  await denied(rpc(c, 'select_quotation', { p_quote: q.find(x => x.center_id === U.cA.center).id }), 'withdrawn quote')
+  await must(rpc(c, 'select_quotation', { p_quote: q.find(x => x.center_id === U.cB.center).id }))
+})
+test('G04 a new time needs the other side to agree', async () => {
+  const c = user('g4@t.test'), r = await book(c, U.cA, '13:00')
+  await must(rpc(U.cA, 'assign_technician', { p_request: r, p_tech: U.tA.tech }))
+  await must(rpc(U.cA, 'propose_reschedule', { p_request: r, p_starts: at('14:00'), p_reason: 'Delay' }))
+  const id = sql(`select id from reschedules where request_id='${r}'`)
+  await denied(rpc(U.cA, 'answer_reschedule', { p_id: id, p_accept: true }), 'accept own proposal')
+  await denied(rpc(U.b, 'answer_reschedule', { p_id: id, p_accept: true }), 'stranger')
+  await must(rpc(c, 'answer_reschedule', { p_id: id, p_accept: true }))
+  assert.equal(sql(`select status from repair_requests where id='${r}'`), 'center_selected')
+})
+test('G05 time off blocks suggestion and assignment', async () => {
+  const c = user('g5@t.test'), r = await book(c, U.cA, '18:00')
+  await must(rpc(U.cA, 'add_time_off', { p_tech: U.tA.tech, p_from: at('18:00'), p_to: at('19:30') }))
+  await denied(rpc(U.cB, 'add_time_off', { p_tech: U.tA.tech, p_from: at('08:00'), p_to: at('09:00') }), 'rival')
+  assert.equal((await must(rpc(U.cA, 'available_technicians', { p_request: r }))).length, 0)
+  await denied(rpc(U.cA, 'assign_technician', { p_request: r, p_tech: U.tA.tech }), 'assign during time off')
+})
+test('G06 sell and recycle: one accepted offer, contacts hidden until then, recycler recorded', async () => {
+  const c = user('g6@t.test')
+  const d = await must(rpc(c, 'create_disposal', { p_kind: 'recycle', p_category: 'Television', p_brand: 'X', p_condition: 'Screen is broken', p_pin: '302017', p_name: 'C', p_phone: '9999999999', p_address: '2 Street' }))
+  for (const x of [U.cA, U.cB]) { await denied(http(x, `/disposal_private?disposal_id=eq.${d}`), 'contacts early'); await must(rpc(x, 'offer_disposal', { p_id: d, p_amount: 0, p_note: null })) }
+  assert.equal((await get(U.cA, `/disposal_offers?disposal_id=eq.${d}`)).length, 1)
+  await denied(http(U.b, `/disposals?id=eq.${d}`), 'other customer')
+  const offers = await get(c, `/disposal_offers?disposal_id=eq.${d}`)
+  const res = await Promise.all(offers.map(o => rpc(c, 'accept_offer', { p_offer: o.id })))
+  assert.equal(res.filter(x => x.ok).length, 1)
+  const win = sql(`select center_id from disposals where id='${d}'`)
+  const [winner, loser] = win === U.cA.center ? [U.cA, U.cB] : [U.cB, U.cA]
+  await denied(http(loser, `/disposal_private?disposal_id=eq.${d}`), 'loser contacts')
+  const step = (s, extra = {}) => rpc(winner, 'advance_disposal', { p_id: d, p_status: s, p_note: null, p_recycler: null, p_authorisation: null, ...extra })
+  await must(step('pickup_scheduled')); await must(step('collected'))
+  await denied(step('handed_over'), 'no recycler details')
+  await must(step('handed_over', { p_recycler: 'Test Recycler', p_authorisation: 'TEST-1' }))
+})

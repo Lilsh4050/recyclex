@@ -5,7 +5,7 @@ Date: 17 Dec 2026. Method: code review, static checks, build, and attack tests t
 Statuses: PASS (verified by running it), FAIL, NEEDS REVIEW (not verified), NOT IMPLEMENTED.
 
 ## Findings
-The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages. All ten were reproduced with migrations 1-3 (10 tests failed) and retested with 4 applied (18 of 18 pass). PASS means passed locally. Frontend changes are type-checked and built, not clicked through.
+The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages. All ten were reproduced with migrations 1-3 (10 tests failed) and retested with 4 applied (18 of 18 pass). PASS means passed locally. Screens were then clicked through locally (see below).
 
 | ID | Severity | Component | Issue and risk | Fix written | Test run | Remaining limitation | Status |
 |---|---|---|---|---|---|---|---|
@@ -23,8 +23,14 @@ The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages
 ## Isolation and concurrency tests
 Customer, center and technician A/B isolation, anonymous, forged and expired tokens, direct writes to every table, internal functions, 20 rounds of simultaneous selection and parallel technician assignment all passed locally. `supabase/tests/workflow_test.sql`: 21 checks pass.
 
+## Tests for the features in migration 0005
+`G01`-`G06` passed locally (24 of 24 tests in total): who can upload and see job files, invoice and complaint isolation, releasing a job, reschedule consent, technician time off, sell and recycle offers. Storage was tested against a minimal local imitation, not real Supabase Storage.
+
+## Browser click-through
+`tests/e2e/run.sh` runs a repair in all four roles, a resale pickup and most pages in headless Chromium, with a local stand-in for Supabase sign-in. It found one defect (technician pages failed on an ambiguous query), which was fixed and retested. Not covered: real sign-in, email confirmation, password reset, file upload, maps, location and the AI function.
+
 ## Live Supabase project
-Migrations 1-4 applied on 17 Dec 2026. Fingerprints of functions, policies, constraints, triggers and table privileges match the locally tested database (PASS, for schema match only).
+Migrations 1-4 applied on 17 Dec 2026. **Migration 0005 is not applied**: the attempt timed out waiting for a confirmation, and a query afterwards showed no change. The current app needs it. The AI function is not deployed. Fingerprints of functions, policies, constraints, triggers and table privileges match the locally tested database (PASS, for schema match only).
 
 Supabase security advisor: warnings only. 26 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as all writes go through them (NEEDS REVIEW when any function changes). `btree_gist` is installed in the public schema (Low, open).
 
@@ -43,15 +49,18 @@ Supabase security advisor: warnings only. 26 `SECURITY DEFINER` functions are ca
 | Concurrent selection and double booking | PASS (local) | Protected by row lock, unique index and exclusion constraint |
 | Sign-up, login, session expiry | NEEDS REVIEW | Needs a Supabase project |
 | Session storage | FAIL | Supabase default keeps tokens in localStorage. Cookie sessions need a server layer. Severity Medium, reduced but not removed by CSP |
-| Password reset | NOT IMPLEMENTED | |
-| MFA for admins, account deletion | NOT IMPLEMENTED | |
-| File uploads and Storage | NOT IMPLEMENTED | No upload feature yet |
-| AI assistant, SMS, email notifications, payments | NOT IMPLEMENTED | |
+| Password reset and change | NEEDS REVIEW | Built; needs a live project and email sending |
+| MFA for admins | NOT IMPLEMENTED | |
+| Account deletion | NOT IMPLEMENTED | Users can request it; nothing processes the request yet |
+| File uploads and Storage | NEEDS REVIEW | Private buckets, type and size limits, signed links. Not run on real Storage. No malware scan; users cannot delete an upload |
+| AI assistant | NEEDS REVIEW | Function written with sign-in, size and daily limits. Not deployed or run; needs an API key |
+| SMS, email notifications, payments | NOT IMPLEMENTED | No payments are taken |
 | Security headers and CSP (`vercel.json`) | NEEDS REVIEW | Check on the deployed site |
 | Audit log | NEEDS REVIEW | Written in 0004; does not record failed logins; database admins can alter it |
 | Monitoring and alerts | NOT IMPLEMENTED | |
 | Backups and restore | NOT IMPLEMENTED | Check the plan's backup terms and test a restore |
-| Privacy policy, terms and other legal documents | NOT IMPLEMENTED | Need legal review |
+| Privacy, terms, cancellation and e-waste pages | NEEDS REVIEW | Drafts, labelled as such |
+| Service center agreement, technician terms, retention policy | NOT IMPLEMENTED | |
 
 ## Release gate: not met
 Do not deploy for real users. Required first: repeat the isolation tests on the Supabase project, verify authentication settings, and close the FAIL and NOT IMPLEMENTED items that apply.
