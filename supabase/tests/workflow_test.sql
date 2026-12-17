@@ -25,7 +25,10 @@ select register_center('Center A','9000000001','Addr A','302001','{302001}','{Wa
 set test.uid = '00000000-0000-0000-0000-000000000004';
 select register_center('Center B','9000000002','Addr B','302001','{302001}','{Washing Machine}') as b \gset
 set test.uid = '00000000-0000-0000-0000-000000000009';
+select fails(format('select verify_center(%L,''verified'')', :'a'), 'admin needs the second sign-in step');
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000009","aal":"aal2"}';
 select verify_center(:'a','verified'), verify_center(:'b','verified');
+reset request.jwt.claims;
 
 set test.uid = '00000000-0000-0000-0000-000000000001';
 select ((current_date + 2) + time '11:00') at time zone 'Asia/Kolkata' as t \gset
@@ -83,7 +86,11 @@ set test.uid = '00000000-0000-0000-0000-000000000001';
 select id as ca from cost_approvals \gset
 select answer_extra_cost(:'ca', true);
 set test.uid = '00000000-0000-0000-0000-000000000005';
-select ok(update_job(:'r','completed',null,900), 'job completed with approved cost');
+set test.uid = '00000000-0000-0000-0000-000000000001';
+select done_code as done from job_otps where request_id = :'r' \gset
+set test.uid = '00000000-0000-0000-0000-000000000005';
+select ok(not update_job(:'r','completed','wrong',900), 'wrong completion code rejected');
+select ok(update_job(:'r','completed',:'done',900,'Motor replaced'), 'job completed with approved cost and code');
 set test.uid = '00000000-0000-0000-0000-000000000001';
 select submit_rating(:'r',5,4,'Good');
 select fails(format('select submit_rating(%L,1,1,null)', :'r'), 'duplicate rating rejected');

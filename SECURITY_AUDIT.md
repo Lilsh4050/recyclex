@@ -26,13 +26,16 @@ Customer, center and technician A/B isolation, anonymous, forged and expired tok
 ## Tests for the features in migration 0005
 `G01`-`G06` passed locally (24 of 24 tests in total): who can upload and see job files, invoice and complaint isolation, releasing a job, reschedule consent, technician time off, sell and recycle offers. Storage was tested against a minimal local imitation, not real Supabase Storage.
 
+## Tests for migration 0006
+29 of 29 security tests pass locally, including `G07` admin actions refused without the second sign-in step, `G08` technician area and travel time, `G09` request counts, `G10` technician photo access and `G11` account deletion. The workflow test also covers the completion code.
+
 ## Browser click-through
-`tests/e2e/run.sh` runs a repair in all four roles, a resale pickup and most pages in headless Chromium, with a local stand-in for Supabase sign-in. It found one defect (technician pages failed on an ambiguous query), which was fixed and retested. Not covered: real sign-in, email confirmation, password reset, file upload, maps, location and the AI function.
+`tests/e2e/run.sh` runs a repair in all four roles, a resale pickup, account deletion, admin two-step setup and most pages in headless Chromium, with a local stand-in for Supabase sign-in. It found one defect (technician pages failed on an ambiguous query), which was fixed and retested. Not covered: real sign-in, email confirmation, password reset, file upload, maps, location and the AI function.
 
 ## Live Supabase project
-Migrations 1-5 applied on 17 Dec 2026. Table, policy, constraint, trigger and function counts, and a hash of all function bodies, match the locally tested database (PASS, for schema match only). Both storage buckets are private. The `assistant` function is deployed with sign-in required; it has no API key and has not been called.
+Migrations 1-6 applied on 17 Dec 2026. After migration 6, table, policy and function counts and a hash of all function bodies and search paths match the locally tested database (PASS, for schema match only). All three storage buckets are private. The `assistant` function is deployed with sign-in required; it has no API key and has not been called.
 
-Supabase security advisor after migration 5: no errors. 58 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as writes and access checks go through them (NEEDS REVIEW when any function changes). `ai_usage` has RLS with no policy, which is intended. `btree_gist` is installed in the public schema (Low, open).
+Supabase security advisor after migration 6: no errors. 65 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as writes and access checks go through them (NEEDS REVIEW when any function changes). `ai_usage` has RLS with no policy, which is intended. `btree_gist` is installed in the public schema (Low, open).
 
 ## Checks that were run
 | Check | Result | Status |
@@ -50,8 +53,8 @@ Supabase security advisor after migration 5: no errors. 58 `SECURITY DEFINER` fu
 | Sign-up, login, session expiry | NEEDS REVIEW | Needs a Supabase project |
 | Session storage | FAIL | Supabase default keeps tokens in localStorage. Cookie sessions need a server layer. Severity Medium, reduced but not removed by CSP |
 | Password reset and change | NEEDS REVIEW | Built; needs a live project and email sending |
-| MFA for admins | NOT IMPLEMENTED | |
-| Account deletion | NOT IMPLEMENTED | Users can request it; nothing processes the request yet |
+| MFA for admins | NEEDS REVIEW | The database refusal is tested locally. The setup screen was run only against a stand-in; try it with a real authenticator. Center and technician accounts have no second step |
+| Account deletion | NEEDS REVIEW | Admin removes a customer's personal details once nothing is open (`G11`). The login itself and uploaded files must be removed by hand in the dashboard. Center and technician accounts are handled by hand |
 | File uploads and Storage | NEEDS REVIEW | Private buckets, type and size limits, signed links. Not run on real Storage. No malware scan; users cannot delete an upload |
 | AI assistant | NEEDS REVIEW | Function written with sign-in, size and daily limits. Deployed, not yet called; needs an API key |
 | SMS, email notifications, payments | NOT IMPLEMENTED | No payments are taken |

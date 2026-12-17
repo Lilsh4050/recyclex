@@ -12,17 +12,28 @@ export default function Landing() {
     <>
       <header>
         <span className="brand">ReCycleX</span>
-        <Link to="/auth" className="button ghost">Log in / Sign up</Link>
+        <Link to="/auth" className="button ghost">
+          Log in / Sign up
+        </Link>
       </header>
       <section className="hero">
         <h1>Repair It. Reuse It. Recycle It.</h1>
         <p>Doorstep appliance repair with quotations you can compare before you commit.</p>
-        <Link to="/auth" className="button">Book a repair</Link>
+        <Link to="/auth" className="button">
+          Book a repair
+        </Link>
       </section>
       <main>
         <h2>How it works</h2>
         <div className="grid">
-          {STEPS.map(([title, text], i) => <div className="card" key={title}><b>{i + 1}. {title}</b><p>{text}</p></div>)}
+          {STEPS.map(([title, text], i) => (
+            <div className="card" key={title}>
+              <b>
+                {i + 1}. {title}
+              </b>
+              <p>{text}</p>
+            </div>
+          ))}
         </div>
       </main>
     </>

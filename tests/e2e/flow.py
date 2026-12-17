@@ -13,7 +13,9 @@ with sync_playwright() as pw:
         pg.goto(U + '/auth'); pg.get_by_role('button', name='Create a new account').click()
         pg.get_by_label('I am a').select_option(role); pg.get_by_label('Full name').fill(name); pg.get_by_label('Phone number').fill('9999999999')
         pg.get_by_label('Email').fill(f'{name}@t.test'); pg.get_by_label('Password').fill('Passw0rd!x'); pg.get_by_label('I agree').check()
-        pg.get_by_role('button', name='Sign up').click(); pg.locator('aside').wait_for()
+        pg.get_by_role('button', name='Sign up').click()
+        try: pg.locator('aside').wait_for()
+        except Exception: print('STUCK', problems, pg.locator('body').inner_text()[:600]); raise
         return pg
     def nav(pg, label, shot=None):
         pg.locator('aside nav').get_by_role('link', name=label, exact=True).click(); pg.wait_for_timeout(900)
@@ -34,6 +36,9 @@ with sync_playwright() as pw:
         center.get_by_label('Washing Machine').check(); press(center, 'Register')
     step('center registers', register)
     admin = person('admin', 'customer'); sql("update profiles set role='platform_admin' where full_name='admin'"); admin.reload(); admin.wait_for_timeout(900)
+    def mfa():
+        press(admin, 'Set up authenticator'); admin.get_by_label('6-digit code').fill('123456'); press(admin, 'Confirm code')
+    step('admin sets up second sign-in step', mfa)
     step('admin verifies', lambda: press(admin, 'Verify'))
     def techadd():
         nav(center, 'Technicians'); center.get_by_text('Add a technician').click()
@@ -63,7 +68,7 @@ with sync_playwright() as pw:
         tech.get_by_text('Request extra cost').click(); tech.get_by_label('Extra amount (₹)').fill('200'); tech.get_by_label('Reason and parts needed').fill('New belt'); press(tech, 'Ask customer')
     step('technician works', work)
     step('customer approves extra', lambda: (cust.reload(), cust.wait_for_timeout(1500), press(cust, 'Approve')))
-    step('technician completes', lambda: (tech.reload(), tech.wait_for_timeout(1200), tech.get_by_text('Complete the job').click(), tech.get_by_label('Final cost charged (₹)').fill('800'), press(tech, 'Mark completed')))
+    step('technician completes', lambda: (tech.reload(), tech.wait_for_timeout(1200), tech.get_by_text('Complete the job').click(), tech.get_by_label('Final cost charged (₹)').fill('800'), tech.get_by_label('Repair notes').fill('Belt replaced'), tech.get_by_label('Completion code from the customer').fill(sql('select done_code from job_otps')), press(tech, 'Mark completed')))
     def invoice():
         center.reload(); center.wait_for_timeout(1500); center.get_by_text('Create invoice for').click()
         center.get_by_label('Parts (₹)').fill('200'); center.get_by_label('Labour (₹)').fill('500'); press(center, 'Issue invoice')
@@ -78,12 +83,25 @@ with sync_playwright() as pw:
         cust.get_by_label('PIN code').fill('302017'); cust.get_by_label('Pickup address').fill('2 Street'); press(cust, 'Send request')
         nav(center, 'Resale & recycling'); center.get_by_label('You will pay (₹)').fill('900'); press(center, 'Send offer')
         cust.reload(); cust.wait_for_timeout(1500); press(cust, 'Accept')
-        center.reload(); center.wait_for_timeout(1500); center.get_by_label('Pickup date and collector').fill('Friday, Ravi'); press(center, 'Mark pickup scheduled')
+        center.reload(); center.wait_for_timeout(1500); center.get_by_label('Who will collect it?').fill('Ravi'); press(center, 'Mark collection assigned'); center.get_by_label('Pickup date and time').fill('Friday 11 am'); press(center, 'Mark pickup scheduled')
     step('sell flow', sell)
     for who, pages in [(cust, ['Dashboard','AI assistant','Service history','Profile']), (center, ['Dashboard','Calendar','Complaints','Business profile','Settings']), (tech, ['History & ratings','Profile']), (admin, ['Administration'])]:
         for label in pages: step('page ' + label, lambda: nav(who, label, f'p-{pages[0][:3]}-{label.split()[0]}'))
+    def timeline():
+        nav(cust, 'Service history'); cust.locator('a.card.row').first.click(); cust.get_by_text('Status timeline').click(); cust.wait_for_timeout(500)
+        cust.get_by_text('About this center').click(); cust.screenshot(path='/tmp/e2e/customer-timeline.png', full_page=True)
+        assert cust.locator('.timeline li').count() >= 6
+    step('customer sees timeline and center details', timeline)
+    def delete():
+        nav(cust, 'Profile'); press(cust, 'Request account deletion'); admin.reload(); admin.wait_for_timeout(1500); press(admin, 'Remove personal details')
     step('assistant offline fallback', lambda: (nav(cust, 'AI assistant'), press(cust, 'Start'), cust.get_by_label('Describe the problem').fill('It will not start'), cust.get_by_role('button', name='Send').click(), cust.get_by_text('fixed text, not AI').wait_for()))
     cust.set_viewport_size({'width':390,'height':800}); cust.get_by_role('button', name='Menu').click(); cust.screenshot(path='/tmp/e2e/mobile.png')
+    cust.set_viewport_size({'width':1280,'height':900})
+    def finish():
+        nav(center, 'Resale & recycling'); press(center, 'Mark collected'); press(center, 'Mark closed')
+    step('center finishes the pickup', finish)
+    step('account deletion', delete)
+    admin.screenshot(path='/tmp/e2e/admin.png', full_page=True)
     print('final status:', sql('select status from repair_requests'), '| invoices', sql('select count(*) from invoices'), '| disposal', sql('select status from disposals'))
     br.close()
 print('PROBLEMS:', *dict.fromkeys(problems), sep='\n  ')
