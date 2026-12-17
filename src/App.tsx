@@ -103,7 +103,8 @@ export default function App() {
       </main>
     )
   if (session === undefined) return <main>Loading…</main>
-  if (recovering && session) return <NewPassword done={() => setRecovering(false)} />
+  if (session && (recovering || session.user.user_metadata?.needs_password))
+    return <NewPassword invited={!recovering} done={() => setRecovering(false)} />
   if (!session)
     return (
       <PublicLayout>

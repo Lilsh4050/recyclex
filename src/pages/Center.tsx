@@ -57,6 +57,7 @@ type Tech = {
   categories: string[]
   active: boolean
   user_id: string | null
+  removed_at: string | null
   work_start: string
   work_end: string
   work_days: number[]
@@ -256,13 +257,15 @@ export const CenterDashboard = () => (
               </tr>
             </thead>
             <tbody>
-              {techs.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.name}</td>
-                  <td>{assignments.filter((a) => a.technician_id === t.id && a.active).length}</td>
-                  <td>{average(ratings.filter((r) => r.technician_id === t.id).map((r) => r.technician_score)) ?? '–'}</td>
-                </tr>
-              ))}
+              {techs
+                .filter((t) => !t.removed_at)
+                .map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.name}</td>
+                    <td>{assignments.filter((a) => a.technician_id === t.id && a.active).length}</td>
+                    <td>{average(ratings.filter((r) => r.technician_id === t.id).map((r) => r.technician_score)) ?? '–'}</td>
+                  </tr>
+                ))}
             </tbody>
           </table>
           <h2>Recent reviews</h2>
@@ -519,100 +522,153 @@ function availability(t: Tech, d: Data) {
   return t.work_days.includes(day) && time >= t.work_start && time < t.work_end ? 'available' : 'off_duty'
 }
 
-export const CenterTechnicians = () => (
-  <WithCenter>
-    {(d, act) => (
-      <>
-        <h1>Technicians</h1>
-        {d.techs.length === 0 && <Empty>No technicians yet.</Empty>}
-        {d.techs.map((t) => (
-          <div className="card" key={t.id}>
-            <Avatar tech={t.id} name={t.name} editable />
-            <div className="row">
-              <div>
-                <b>{t.name}</b> · {t.phone}
-                <br />
-                <span className="muted">
-                  {t.email} · {t.categories.join(', ')} · {t.user_id ? 'Signed up' : 'Invite not used yet'}
-                </span>
+/** Asks the server to email a sign-in invitation. Returns a sentence to show. */
+async function invite(email: string): Promise<{ ok: boolean; text: string }> {
+  const { data, error } = await supabase.functions.invoke('invite-technician', { body: { email } })
+  if (error) {
+    const body = await (error as { context?: Response }).context?.json?.().catch(() => null)
+    return { ok: false, text: body?.error ?? 'The invitation email could not be sent.' }
+  }
+  return data?.status === 'has_account'
+    ? { ok: true, text: `${email} already has a ReCycleX login. They will see the invitation when they log in.` }
+    : { ok: true, text: `Invitation email sent to ${email}. They open the link, choose a password and accept.` }
+}
+
+export function CenterTechnicians() {
+  const [note, setNote] = useState('')
+  return (
+    <WithCenter>
+      {(d, act) => (
+        <>
+          <h1>Technicians</h1>
+          {note && (
+            <p className="success" role="status">
+              {note}
+            </p>
+          )}
+          {d.techs.filter((t) => !t.removed_at).length === 0 && <Empty>No technicians yet.</Empty>}
+          {d.techs
+            .filter((t) => !t.removed_at)
+            .map((t) => (
+              <div className="card" key={t.id}>
+                <Avatar tech={t.id} name={t.name} editable />
+                <div className="row">
+                  <div>
+                    <b>{t.name}</b> · {t.phone}
+                    <br />
+                    <span className="muted">
+                      {t.email} · {t.categories.join(', ')} · {t.user_id ? 'Signed up' : 'Invite not used yet'}
+                    </span>
+                  </div>
+                  <Badge status={availability(t, d)} />
+                </div>
+                <details>
+                  <summary>Edit profile and hours</summary>
+                  <Form
+                    submit="Save"
+                    onSubmit={(f) =>
+                      act('update_technician', {
+                        p_tech: t.id,
+                        ...techArgs(f),
+                        p_employee_id: f.get('employee') || null,
+                        p_skills: f.get('skills') || null,
+                        p_experience: f.get('experience') ? Number(f.get('experience')) : null,
+                      })
+                    }
+                  >
+                    <TechFields t={t} />
+                    <Field label="Employee ID" name="employee" required={false} defaultValue={t.employee_id ?? ''} maxLength={40} />
+                    <Field label="Skills" name="skills" required={false} defaultValue={t.skills ?? ''} maxLength={300} />
+                    <Field
+                      label="Experience in years"
+                      name="experience"
+                      type="number"
+                      min={0}
+                      max={70}
+                      required={false}
+                      defaultValue={t.experience_years ?? ''}
+                    />
+                  </Form>
+                </details>
+                <details>
+                  <summary>Service areas and travel time</summary>
+                  <Form
+                    submit="Save areas"
+                    onSubmit={(f) =>
+                      act('set_technician_areas', { p_tech: t.id, p_pins: pins(f.get('pins')), p_travel: Number(f.get('travel')) })
+                    }
+                  >
+                    <Field
+                      label="PIN codes (leave empty for all your areas)"
+                      name="pins"
+                      required={false}
+                      defaultValue={t.service_pins.join(', ')}
+                      pattern="\s*([0-9]{6}(\s*,\s*[0-9]{6})*)?\s*"
+                    />
+                    <Field
+                      label="Minutes needed to travel between jobs"
+                      name="travel"
+                      type="number"
+                      min={0}
+                      max={180}
+                      defaultValue={t.travel_min}
+                    />
+                  </Form>
+                </details>
+                <details>
+                  <summary>Breaks and leave</summary>
+                  <TimeOff tech={t.id} />
+                </details>
+                <div className="row">
+                  {!t.user_id && (
+                    <Form
+                      kind="secondary"
+                      submit="Send invitation email"
+                      onSubmit={async () => {
+                        const r = await invite(t.email)
+                        setNote(r.text)
+                        if (!r.ok) throw new Error(r.text)
+                      }}
+                    />
+                  )}
+                  <Form
+                    kind="secondary"
+                    submit={t.active ? 'Deactivate' : 'Activate'}
+                    onSubmit={() => act('set_technician_active', { p_tech: t.id, p_active: !t.active })}
+                  />
+                  <Form
+                    kind="danger"
+                    submit="Remove technician"
+                    confirm={`Remove ${t.name}? They lose access to ReCycleX as a technician at once. Past jobs and ratings keep their name.`}
+                    onSubmit={async () => {
+                      await act('remove_technician', { p_tech: t.id })
+                      setNote(`${t.name} was removed.`)
+                    }}
+                  />
+                </div>
               </div>
-              <Badge status={availability(t, d)} />
-            </div>
-            <details>
-              <summary>Edit profile and hours</summary>
-              <Form
-                submit="Save"
-                onSubmit={(f) =>
-                  act('update_technician', {
-                    p_tech: t.id,
-                    ...techArgs(f),
-                    p_employee_id: f.get('employee') || null,
-                    p_skills: f.get('skills') || null,
-                    p_experience: f.get('experience') ? Number(f.get('experience')) : null,
-                  })
-                }
-              >
-                <TechFields t={t} />
-                <Field label="Employee ID" name="employee" required={false} defaultValue={t.employee_id ?? ''} maxLength={40} />
-                <Field label="Skills" name="skills" required={false} defaultValue={t.skills ?? ''} maxLength={300} />
-                <Field
-                  label="Experience in years"
-                  name="experience"
-                  type="number"
-                  min={0}
-                  max={70}
-                  required={false}
-                  defaultValue={t.experience_years ?? ''}
-                />
-              </Form>
-            </details>
-            <details>
-              <summary>Service areas and travel time</summary>
-              <Form
-                submit="Save areas"
-                onSubmit={(f) =>
-                  act('set_technician_areas', { p_tech: t.id, p_pins: pins(f.get('pins')), p_travel: Number(f.get('travel')) })
-                }
-              >
-                <Field
-                  label="PIN codes (leave empty for all your areas)"
-                  name="pins"
-                  required={false}
-                  defaultValue={t.service_pins.join(', ')}
-                  pattern="\s*([0-9]{6}(\s*,\s*[0-9]{6})*)?\s*"
-                />
-                <Field
-                  label="Minutes needed to travel between jobs"
-                  name="travel"
-                  type="number"
-                  min={0}
-                  max={180}
-                  defaultValue={t.travel_min}
-                />
-              </Form>
-            </details>
-            <details>
-              <summary>Breaks and leave</summary>
-              <TimeOff tech={t.id} />
-            </details>
+            ))}
+          <details className="card">
+            <summary>Add a technician</summary>
             <Form
-              kind="secondary"
-              submit={t.active ? 'Deactivate' : 'Activate'}
-              onSubmit={() => act('set_technician_active', { p_tech: t.id, p_active: !t.active })}
-            />
-          </div>
-        ))}
-        <details className="card">
-          <summary>Add a technician</summary>
-          <Form submit="Add technician" onSubmit={(f) => act('add_technician', { p_email: f.get('email'), ...techArgs(f) })}>
-            <Field label="Email (they sign up with this)" name="email" type="email" />
-            <TechFields />
-          </Form>
-        </details>
-      </>
-    )}
-  </WithCenter>
-)
+              submit="Add technician and send invitation"
+              onSubmit={async (f) => {
+                const email = String(f.get('email')).trim().toLowerCase()
+                await act('add_technician', { p_email: email, ...techArgs(f) })
+                const r = await invite(email)
+                setNote(r.text)
+                if (!r.ok) throw new Error(`Technician added, but no email was sent: ${r.text} Use "Send invitation email" on their card.`)
+              }}
+            >
+              <Field label="Email (the invitation is sent here)" name="email" type="email" />
+              <TechFields />
+            </Form>
+          </details>
+        </>
+      )}
+    </WithCenter>
+  )
+}
 
 export function TimeOff({ tech }: { tech: string }) {
   const { data, error, reload } = useLoad(

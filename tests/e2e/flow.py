@@ -42,9 +42,10 @@ with sync_playwright() as pw:
     step('admin verifies', lambda: press(admin, 'Verify'))
     def techadd():
         nav(center, 'Technicians'); center.get_by_text('Add a technician').click()
-        center.get_by_label('Email (they sign up with this)').fill('tech@t.test'); center.get_by_label('Name', exact=True).fill('Ravi'); center.get_by_label('Phone', exact=True).fill('9000000001')
-        center.get_by_label('Washing Machine').check(); center.get_by_label('Sun', exact=True).check(); press(center, 'Add technician')
-    step('center adds technician', techadd)
+        center.get_by_label('Email (the invitation is sent here)').fill('tech@t.test'); center.get_by_label('Name', exact=True).fill('Ravi'); center.get_by_label('Phone', exact=True).fill('9000000001')
+        center.get_by_label('Washing Machine').check(); center.get_by_label('Sun', exact=True).check(); press(center, 'Add technician and send invitation')
+        assert center.get_by_text('Invitation email sent to tech@t.test').count() == 1, 'no invitation message'
+    step('center adds technician and invitation is requested', techadd)
     tech = person('tech', 'customer')
     step('technician accepts invite', lambda: (press(tech, 'Accept invitation'), tech.wait_for_timeout(1500)))
     cust = person('cust', 'customer')
@@ -107,6 +108,15 @@ with sync_playwright() as pw:
         assert cust.evaluate('() => document.cookie') == '', 'script can read a cookie'
         assert any(c['name'] == 'rx_rt' and c['httpOnly'] for c in cust.context.cookies())
     step('stays signed in after reload, no token readable by scripts', tokens)
+    def removetech():
+        nav(center, 'Technicians'); center.get_by_text('Add a technician').click(); add = center.locator('details.card').last
+        add.get_by_label('Email (the invitation is sent here)').fill('gone@t.test'); add.get_by_label('Name', exact=True).fill('Gone'); add.get_by_label('Phone', exact=True).fill('9000000002')
+        add.get_by_label('Washing Machine').check(); add.get_by_label('Sun', exact=True).check(); press(center, 'Add technician and send invitation')
+        card = center.locator('.card', has_text='gone@t.test').last
+        card.get_by_role('button', name='Remove technician').click(); center.wait_for_timeout(1200)
+        assert center.get_by_text('gone@t.test').count() == 0, 'removed technician still listed'
+        assert center.get_by_text('Ravi').count() >= 1, 'other technician disappeared'
+    step('center removes a technician', removetech)
     step('account deletion', delete)
     def logout():
         center.get_by_role('button', name='Log out', exact=True).click(); center.wait_for_timeout(900); center.reload(); center.wait_for_timeout(1200)

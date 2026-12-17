@@ -503,3 +503,44 @@ test('G08 agreement is recorded at sign-up and nobody else can read or forge it'
     ['technician-terms'],
   )
 })
+
+test('G09 removing a technician: only the owner, access ends at once, history is kept', async () => {
+  // never signed up: the row is deleted
+  await must(
+    rpc(U.cA, 'add_technician', {
+      p_email: 'gone@t.in',
+      p_name: 'Gone',
+      p_phone: '9000000009',
+      p_categories: ['Washing Machine'],
+      p_start: '09:00',
+      p_end: '18:00',
+      p_days: [1, 2, 3, 4, 5],
+    }),
+  )
+  const gone = sql(`select id from technicians where email='gone@t.in'`)
+  await denied(rpc(U.cB, 'remove_technician', { p_tech: gone }), 'rival center')
+  await denied(rpc(U.tA, 'remove_technician', { p_tech: gone }), 'technician')
+  await denied(rpc(U.a, 'remove_technician', { p_tech: gone }), 'customer')
+  assert.equal(await must(rpc(U.cA, 'remove_technician', { p_tech: gone })), 'deleted')
+  assert.equal(sql(`select count(*) from technicians where id='${gone}'`), '0')
+  // signed up, with job history: kept but retired, and the login stops being a technician
+  const id = U.tA.tech
+  const open = sql(
+    `select count(*) from technician_assignments a join repair_requests r on r.id=a.request_id where a.technician_id='${id}' and a.active and r.status in ('technician_assigned','on_the_way','work_started')`,
+  )
+  if (open !== '0') {
+    await denied(rpc(U.cA, 'remove_technician', { p_tech: id }), 'open jobs')
+    sql(
+      `update repair_requests set status='completed' where id in (select request_id from technician_assignments where technician_id='${id}')`,
+    )
+  }
+  assert.equal(await must(rpc(U.cA, 'remove_technician', { p_tech: id })), 'retired')
+  assert.equal(sql(`select role from profiles where id='${U.tA.id}'`), 'customer')
+  assert.equal(sql(`select count(*) from technicians where id='${id}' and user_id is null and not active and removed_at is not null`), '1')
+  await denied(
+    rpc(U.tA, 'update_job', { p_request: J.a, p_status: 'work_started', p_otp: '000000', p_final_cost: null, p_notes: null }),
+    'removed technician works',
+  )
+  assert.equal((await get(U.tA, '/technicians?select=id')).length, 0)
+  await denied(rpc(U.cA, 'remove_technician', { p_tech: id }), 'twice')
+})

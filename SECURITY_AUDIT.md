@@ -69,3 +69,11 @@ Supabase security advisor after migration 6: no errors. 65 `SECURITY DEFINER` fu
 
 ## Release gate: not met
 Do not deploy for real users. Required first: repeat the isolation tests on the Supabase project, verify authentication settings, and close the FAIL and NOT IMPLEMENTED items that apply.
+
+
+## Technician invitations and removal (migration 0008, function `invite-technician`)
+
+| Area | Status | Notes |
+|---|---|---|
+| Remove technician | PASS (local) | Test G09: only the owning center; access and technician role end at once; history kept. Storage files of a removed technician (profile photo) are not deleted |
+| Invitation email function | NEEDS REVIEW | Checks the caller is the owner of a verified center and the technician belongs to that center. Uses the service-role key that Supabase supplies to the function. Not tested with a real sign-in yet; the click-through uses a stand-in. Anyone able to add a technician at a verified center can make ReCycleX email that address (limited by Supabase email limits) |

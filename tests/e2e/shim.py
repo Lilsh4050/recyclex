@@ -59,6 +59,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {'id':FACTORS[i][0]['id'],'type':'totp','totp':{'qr_code':svg,'secret':'TESTSECRET','uri':'otpauth://x'}})
         if p.startswith('/auth/v1'): return self.send(204 if 'logout' in p else 200, {})
         if p.startswith('/storage'): return self.send(200, [])
+        if p.startswith('/functions/v1/invite-technician'): return self.send(200, {'status':'sent'})  # stands in for the real email function
         if p.startswith('/functions'): return self.send(503, {'error':'The AI assistant is not switched on yet (no API key configured).'})
         f = DIST + p.split('?')[0]
         if not os.path.isfile(f): f = DIST + '/index.html'

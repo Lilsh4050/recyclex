@@ -85,15 +85,15 @@ export default function Auth() {
   )
 }
 
-export function NewPassword({ done }: { done: () => void }) {
+export function NewPassword({ done, invited }: { done: () => void; invited?: boolean }) {
   return (
     <main className="narrow">
-      <h1>Choose a new password</h1>
+      <h1>{invited ? 'Welcome to ReCycleX. Choose a password' : 'Choose a new password'}</h1>
       <div className="card">
         <Form
           submit="Save password"
           onSubmit={async (f) => {
-            const { error } = await supabase.auth.updateUser({ password: String(f.get('password')) })
+            const { error } = await supabase.auth.updateUser({ password: String(f.get('password')), data: { needs_password: false } })
             if (error) throw error
             await supabase.auth.signOut({ scope: 'others' })
             done()
