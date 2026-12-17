@@ -46,7 +46,7 @@ Built: sign-up and roles, center registration and verification, repair requests,
 category, quotations and selection, technician invite and assignment, overlap prevention, start code,
 extra-cost approval, completion, ratings, in-app notifications, cancellation.
 
-`0004_hardening.sql` has been syntax-checked only and has never run on a database. See SECURITY_AUDIT.md.
+Security: `tests/run.sh` attacks the API on a local database (needs PostgreSQL 16, a `postgres` password of `local-test-only` and `.tools/postgrest` 12.2.3). See SECURITY_AUDIT.md.
 Not yet tested: against a real Supabase project, or clicked through in a browser.
 
 Pending: photo/video uploads, saved addresses and profile editing, editing technicians and center details,

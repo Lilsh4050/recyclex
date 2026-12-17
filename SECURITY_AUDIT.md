@@ -1,24 +1,27 @@
 # Security audit
 
-Date: 17 Dec 2026. Method: manual code review, static checks, build. **No attack test has been run and nothing has been tested on Supabase.**
+Date: 17 Dec 2026. Method: code review, static checks, build, and attack tests through PostgREST 12.2.3 on a local PostgreSQL 16 copy of the database (`tests/run.sh`). **Nothing here has been verified on a real Supabase project.**
 
 Statuses: PASS (verified by running it), FAIL, NEEDS REVIEW (not verified), NOT IMPLEMENTED.
 
-## Findings from code review
-The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages. The issues were not reproduced and the fixes have only been syntax-checked and, for the frontend, type-checked and built.
+## Findings
+The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages. All ten were reproduced with migrations 1-3 (10 tests failed) and retested with 4 applied (18 of 18 pass). PASS means passed locally. Frontend changes are type-checked and built, not clicked through.
 
 | ID | Severity | Component | Issue and risk | Fix written | Test run | Remaining limitation | Status |
 |---|---|---|---|---|---|---|---|
-| F01 | High | Technician invite | Any center could invite a customer's email; the app converted that account to technician at next login, without consent | Explicit acceptance; email unique per center | Syntax, build | Invitee still sees invites from any verified center | NEEDS REVIEW |
-| F02 | Medium | Quotation rules | Technician could read rival quotations | Accepted quotation only | Syntax | None known | NEEDS REVIEW |
-| F03 | Medium | Technician rules | Customer could read the technician's email, hours and account ID, also after the job | Name, plus phone while job is open | Syntax, build | Name stays visible in history | NEEDS REVIEW |
-| F04 | High | Verification | A rejected center kept access to customer data and its quotation could still be selected | Verified status required for access, selection and assignment | Syntax | Affected customers are not notified and jobs are not reopened | NEEDS REVIEW |
-| F05 | High | Money fields | NaN or Infinity accepted, which removes the approved-cost ceiling | Upper bounds | Syntax | None known | NEEDS REVIEW |
-| F06 | Medium | Requests | Unlimited requests could flood centers | 5 per customer per 24 hours | Syntax | Many sign-ups can still flood; needs CAPTCHA and Auth rate limits | NEEDS REVIEW |
-| F07 | Low | Text fields | No size limits | Length checks | Syntax | No overall request size limit of our own | NEEDS REVIEW |
-| F08 | Low | Definer functions | search_path did not list pg_temp | Pinned on all | Syntax | None known | NEEDS REVIEW |
-| F09 | Medium | Contact rules | Technician kept the home address after completion | Open jobs only | Syntax | Selected center keeps it for completed jobs; set a retention period | NEEDS REVIEW |
-| F10 | Medium | Start code | Five wrong codes locked the job permanently | Customer can renew up to 3 times | Syntax, build | Code stored in plain text, readable by the customer and database admins | NEEDS REVIEW |
+| F01 | High | Technician invite | Any center could invite a customer's email; the app converted that account to technician at next login, without consent | Explicit acceptance; email unique per center | `F01` failed before, passes after | Invitee still sees invites from any verified center | PASS (local) |
+| F02 | Medium | Quotation rules | Technician could read rival quotations | Accepted quotation only | `F02` failed before, passes after | None known | PASS (local) |
+| F03 | Medium | Technician rules | Customer could read the technician's email, hours and account ID, also after the job | Name, plus phone while job is open | `F03` failed before, passes after | Name stays visible in history | PASS (local) |
+| F04 | High | Verification | A rejected center kept access to customer data and its quotation could still be selected | Verified status required for access, selection and assignment | `F04` failed before, passes after | Affected customers are not notified and jobs are not reopened | PASS (local) |
+| F05 | High | Money fields | NaN or Infinity accepted, which removes the approved-cost ceiling | Upper bounds | `F05` failed before, passes after | None known | PASS (local) |
+| F06 | Medium | Requests | Unlimited requests could flood centers | 5 per customer per 24 hours | `F06` failed before, passes after | Many sign-ups can still flood; needs CAPTCHA and Auth rate limits | PASS (local) |
+| F07 | Low | Text fields | No size limits | Length checks | `F07` failed before, passes after | No overall request size limit of our own | PASS (local) |
+| F08 | Low | Definer functions | search_path did not list pg_temp | Pinned on all | `F08` failed before, passes after | None known | PASS (local) |
+| F09 | Medium | Contact rules | Technician kept the home address after completion | Open jobs only | `F09` failed before, passes after | Selected center keeps it for completed jobs; set a retention period | PASS (local) |
+| F10 | Medium | Start code | Five wrong codes locked the job permanently | Customer can renew up to 3 times | `F10` failed before, passes after | Code stored in plain text, readable by the customer and database admins | PASS (local) |
+
+## Isolation and concurrency tests
+Customer, center and technician A/B isolation, anonymous, forged and expired tokens, direct writes to every table, internal functions, 20 rounds of simultaneous selection and parallel technician assignment all passed locally. `supabase/tests/workflow_test.sql`: 21 checks pass.
 
 ## Checks that were run
 | Check | Result | Status |
@@ -30,9 +33,9 @@ The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages
 ## Areas
 | Area | Status | Note |
 |---|---|---|
-| RLS policies and grants | NEEDS REVIEW | Must be attacked with two customers, two centers, two technicians |
-| Direct API authorization | NEEDS REVIEW | |
-| Concurrent selection and double booking | NEEDS REVIEW | Protected by row lock, unique index and exclusion constraint |
+| RLS policies and grants | PASS (local) | Repeat on Supabase |
+| Direct API authorization | PASS (local) | Repeat on Supabase |
+| Concurrent selection and double booking | PASS (local) | Protected by row lock, unique index and exclusion constraint |
 | Sign-up, login, session expiry | NEEDS REVIEW | Needs a Supabase project |
 | Session storage | FAIL | Supabase default keeps tokens in localStorage. Cookie sessions need a server layer. Severity Medium, reduced but not removed by CSP |
 | Password reset | NOT IMPLEMENTED | |
@@ -46,4 +49,4 @@ The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages
 | Privacy policy, terms and other legal documents | NOT IMPLEMENTED | Need legal review |
 
 ## Release gate: not met
-Do not deploy for real users. Required first: apply all migrations to a test project, pass isolation tests through the API, resolve every High finding and verify authentication settings.
+Do not deploy for real users. Required first: repeat the isolation tests on the Supabase project, verify authentication settings, and close the FAIL and NOT IMPLEMENTED items that apply.
