@@ -1,6 +1,6 @@
 # Security audit
 
-Date: 17 Dec 2026. Method: code review, static checks, build, and attack tests through PostgREST 12.2.3 on a local PostgreSQL 16 copy of the database (`tests/run.sh`). **Nothing here has been verified on a real Supabase project.**
+Date: 17 Dec 2026. Method: code review, static checks, build, and attack tests through PostgREST 12.2.3 on a local PostgreSQL 16 copy of the database (`tests/run.sh`). **The attack tests have not been run against the live Supabase project** (`eesleawzycluennobdos`, Mumbai).
 
 Statuses: PASS (verified by running it), FAIL, NEEDS REVIEW (not verified), NOT IMPLEMENTED.
 
@@ -22,6 +22,11 @@ The fixes are in `supabase/migrations/0004_hardening.sql` and the matching pages
 
 ## Isolation and concurrency tests
 Customer, center and technician A/B isolation, anonymous, forged and expired tokens, direct writes to every table, internal functions, 20 rounds of simultaneous selection and parallel technician assignment all passed locally. `supabase/tests/workflow_test.sql`: 21 checks pass.
+
+## Live Supabase project
+Migrations 1-4 applied on 17 Dec 2026. Fingerprints of functions, policies, constraints, triggers and table privileges match the locally tested database (PASS, for schema match only).
+
+Supabase security advisor: warnings only. 26 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as all writes go through them (NEEDS REVIEW when any function changes). `btree_gist` is installed in the public schema (Low, open).
 
 ## Checks that were run
 | Check | Result | Status |
