@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "biome check",
-    "format": "biome check --write"
+    "format": "biome check --write",
+    "test:session": "node --experimental-strip-types --test tests/session.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

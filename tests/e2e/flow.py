@@ -100,7 +100,18 @@ with sync_playwright() as pw:
     def finish():
         nav(center, 'Resale & recycling'); press(center, 'Mark collected'); press(center, 'Mark closed')
     step('center finishes the pickup', finish)
+    def tokens():
+        cust.reload(); cust.locator('aside').wait_for()
+        print('  stored:', cust.evaluate('() => [Object.keys(localStorage), Object.keys(sessionStorage), document.cookie]'), [(c['name'], c['httpOnly']) for c in cust.context.cookies()])
+        assert cust.evaluate('() => localStorage.length + sessionStorage.length') == 0, 'something is stored in the browser'
+        assert cust.evaluate('() => document.cookie') == '', 'script can read a cookie'
+        assert any(c['name'] == 'rx_rt' and c['httpOnly'] for c in cust.context.cookies())
+    step('stays signed in after reload, no token readable by scripts', tokens)
     step('account deletion', delete)
+    def logout():
+        center.get_by_role('button', name='Log out', exact=True).click(); center.wait_for_timeout(900); center.reload(); center.wait_for_timeout(1200)
+        assert center.locator('aside').count() == 0 and not center.context.cookies()
+    step('log out ends the session', logout)
     admin.screenshot(path='/tmp/e2e/admin.png', full_page=True)
     print('final status:', sql('select status from repair_requests'), '| invoices', sql('select count(*) from invoices'), '| disposal', sql('select status from disposals'))
     br.close()

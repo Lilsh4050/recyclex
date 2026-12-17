@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Field, Form, Select } from '../lib/ui'
+import { TERMS_VERSION } from './Public'
 
 export default function Auth() {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
@@ -23,7 +24,7 @@ export default function Auth() {
         password,
         options: {
           emailRedirectTo: window.location.origin,
-          data: { full_name: f.get('name'), phone: f.get('phone'), role: f.get('role') },
+          data: { full_name: f.get('name'), phone: f.get('phone'), role: f.get('role'), terms_version: TERMS_VERSION },
         },
       })
       if (error) throw error
@@ -59,7 +60,8 @@ export default function Auth() {
           {mode === 'signup' && (
             <label className="check">
               <input type="checkbox" required />I agree to the draft <Link to="/legal/terms">terms</Link>&nbsp;and&nbsp;
-              <Link to="/legal/privacy">privacy notice</Link>
+              <Link to="/legal/privacy">privacy notice</Link>. Service center owners also agree to the draft&nbsp;
+              <Link to="/legal/center-agreement">center agreement</Link>
             </label>
           )}
         </Form>

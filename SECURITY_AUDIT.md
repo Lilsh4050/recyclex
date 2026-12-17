@@ -51,7 +51,8 @@ Supabase security advisor after migration 6: no errors. 65 `SECURITY DEFINER` fu
 | Direct API authorization | PASS (local) | Repeat on Supabase |
 | Concurrent selection and double booking | PASS (local) | Protected by row lock, unique index and exclusion constraint |
 | Sign-up, login, session expiry | NEEDS REVIEW | Needs a Supabase project |
-| Session storage | FAIL | Supabase default keeps tokens in localStorage. Cookie sessions need a server layer. Severity Medium, reduced but not removed by CSP |
+| Session storage | PASS (local) | Refresh token in an HttpOnly, Secure, SameSite=Strict cookie set by `api/auth.ts`; access token in memory only; nothing in localStorage. Checked by `npm run test:session` and the click-through. Not yet checked on a deployed site. Injected script could still act as the user while the page is open |
+| Sign-in rate limits | NEEDS REVIEW | Sign-ins now reach Supabase from the Vercel server, so its per-IP limits are shared by all users and are weaker against one attacker. Add a CAPTCHA or a per-visitor limit before real users |
 | Password reset and change | NEEDS REVIEW | Built; needs a live project and email sending |
 | MFA for admins | NEEDS REVIEW | The database refusal is tested locally. The setup screen was run only against a stand-in; try it with a real authenticator. Center and technician accounts have no second step |
 | Account deletion | NEEDS REVIEW | Admin removes a customer's personal details once nothing is open (`G11`). The login itself and uploaded files must be removed by hand in the dashboard. Center and technician accounts are handled by hand |
@@ -63,7 +64,8 @@ Supabase security advisor after migration 6: no errors. 65 `SECURITY DEFINER` fu
 | Monitoring and alerts | NOT IMPLEMENTED | |
 | Backups and restore | NOT IMPLEMENTED | Check the plan's backup terms and test a restore |
 | Privacy, terms, cancellation and e-waste pages | NEEDS REVIEW | Drafts, labelled as such |
-| Service center agreement, technician terms, retention policy | NOT IMPLEMENTED | |
+| Service center agreement, technician terms, retention policy | NEEDS REVIEW | Drafts published with placeholders; no legal review; retention periods not decided or enforced |
+| Record of agreement | PASS (local) | `0007_consent.sql`, test G08. An account created by calling the API directly, without the form, gets no record |
 
 ## Release gate: not met
 Do not deploy for real users. Required first: repeat the isolation tests on the Supabase project, verify authentication settings, and close the FAIL and NOT IMPLEMENTED items that apply.

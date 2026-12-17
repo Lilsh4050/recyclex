@@ -18,7 +18,9 @@
 Problem descriptions are free text, so a customer could type contact details that quoting centers then see. Photos are re-encoded in the browser, which removes camera metadata. Videos are uploaded unchanged and can carry metadata.
 
 ## Not yet done
-Legal review of the draft privacy page, retention periods, deleting uploaded files and logins when an account is closed, data access requests, grievance contact, processor terms. The database is in Mumbai.
+A cookie named rx_rt keeps you signed in for up to 30 days; no advertising or tracking cookies are set. Agreement to the drafts is stored with its date.
+
+Still open: legal review of the draft privacy page, retention periods, deleting uploaded files and logins when an account is closed, data access requests, grievance contact, processor terms. The database is in Mumbai.
 
 ## Law
 The DPDP Rules 2025 were notified in November 2025. Published summaries give 13 May 2027 for notice, security safeguard, breach reporting and data rights duties. Confirm this, and what applies before then, with a lawyer before launch.

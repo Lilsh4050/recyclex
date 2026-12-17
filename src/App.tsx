@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { configured, rpc, supabase } from './lib/supabase'
+import { configured, restoreSession, rpc, supabase } from './lib/supabase'
 import { Form, rows, useLoad, when } from './lib/ui'
 import Account from './pages/Account'
 import Admin from './pages/Admin'
@@ -67,11 +67,19 @@ export default function App() {
 
   useEffect(() => {
     if (!configured) return
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    let ready = false
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s)
+      // Events before the sign-in is restored would flash the public pages and lose the current address.
+      if (ready) setSession(s)
       if (event === 'PASSWORD_RECOVERY') setRecovering(true)
     })
+    void restoreSession()
+      .catch(() => {})
+      .then(() => supabase.auth.getSession())
+      .then(({ data }) => {
+        ready = true
+        setSession(data.session)
+      })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -204,6 +212,7 @@ function Shell({ profile, pages }: { profile: Profile; pages: [string, string, R
             <Route key={path} path={path} element={element} />
           ))}
           {profile.role === 'customer' && <Route path="/request/:id" element={<RequestDetail />} />}
+          <Route path="/legal/:page" element={<Legal />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -226,7 +235,7 @@ function TechnicianInvites() {
         <div className="card" key={i.id}>
           <p>
             <b>{i.center_name}</b> invited you to join as a technician. Accepting turns this into a technician account. Ignore this if you
-            do not work there.
+            do not work there. By accepting you agree to the draft <Link to="/legal/technician-terms">technician terms</Link>.
           </p>
           <Form
             submit="Accept invitation"

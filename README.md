@@ -61,6 +61,9 @@ Tests: `tests/run.sh` attacks the API on a local database; `tests/e2e/run.sh` cl
 PostgreSQL 16, a `postgres` password of `local-test-only` and `.tools/postgrest` 12.2.3. See SECURITY_AUDIT.md.
 Not yet tested: against the live Supabase project.
 
-Left out for now: email sending service, SMS and WhatsApp, service center agreement, technician terms, data retention
-policy, stored record of consent. Pending: live updates (screens refresh every 15 seconds), backups, monitoring.
+Left out for now: email sending service, SMS and WhatsApp. The legal pages, including the service center agreement,
+technician terms and data retention, are unreviewed drafts with placeholders.
+
+Sign-in tokens are handled by `api/auth.ts` (a Vercel function, also served by `npm run dev`). `npm run preview`
+does not run it. Check it with `npm run test:session`. Pending: live updates (screens refresh every 15 seconds), backups, monitoring.
 "Nearby" means matching PIN code.

@@ -117,6 +117,9 @@ export const Contact = () => (
   </main>
 )
 
+/** Change together with the draft texts below, and in 0007 for technician terms. */
+export const TERMS_VERSION = '2026-12-17'
+
 const PAGES: Record<string, [string, string[]]> = {
   privacy: [
     'Privacy',
@@ -145,6 +148,36 @@ const PAGES: Record<string, [string, string[]]> = {
       'Complaints can be filed from the job page. The center can reply, and you mark the complaint resolved.',
     ],
   ],
+  'center-agreement': [
+    'Service center agreement',
+    [
+      'Between [operator name] and a service center that registers on ReCycleX.',
+      'The center holds every licence and registration its work needs, and submits true documents for verification.',
+      'The center is responsible for its quotations, its technicians, the quality and safety of its work, its warranty and the money it collects.',
+      'Extra charges are added only after the customer approves them. Parts and labour are shown on the invoice.',
+      'Customer details are used only for the job they were given for, are not sold or used for marketing, and any loss or misuse is reported to [contact email] without delay.',
+      'E-waste goes only to an authorised recycler or collector, and the handover is recorded.',
+      'ReCycleX may suspend a center for false information, unsafe work or misuse of data.',
+    ],
+  ],
+  'technician-terms': [
+    'Technician terms',
+    [
+      'You work for, or under contract with, the service center that invited you. ReCycleX does not employ you.',
+      'Use a customer’s name, phone, address and photos only for the assigned job. Do not copy, share or keep them.',
+      'Enter the start and completion codes only when the customer gives them to you.',
+      'Record the work and any extra charge truthfully, and ask for approval before doing extra work.',
+      'Do not attempt work that is unsafe or that you are not trained for. Keep your login to yourself.',
+    ],
+  ],
+  retention: [
+    'Data retention',
+    [
+      'Proposed periods, not yet enforced by the software: job records and invoices [period]; uploaded photos and documents [period]; complaints [period].',
+      'Nothing is deleted automatically today. When a customer asks for account deletion, an administrator removes their name, contact details and addresses from records.',
+      'Uploaded files and the login itself are not yet removed by that step. Ask [contact email] about them.',
+    ],
+  ],
   recycling: [
     'E-waste',
     [
@@ -165,7 +198,7 @@ export function Legal() {
   return (
     <main>
       <h1>{page[0]}</h1>
-      <p className="warning">Draft. This text has not had legal review.</p>
+      <p className="warning">Draft. This text has not had legal review. Words in [brackets] are still to be decided.</p>
       {page[1].map((p) => (
         <p key={p}>{p}</p>
       ))}

@@ -9,7 +9,7 @@ def session(i, email, aal='aal1'):
     exp = int(time.time()) + 3600
     body = b({'alg':'HS256','typ':'JWT'}) + '.' + b({'sub':i,'role':'authenticated','aal':aal,'exp':exp,'email':email})
     t = body + '.' + base64.urlsafe_b64encode(hmac.new(SECRET, body.encode(), hashlib.sha256).digest()).rstrip(b'=').decode()
-    return {'access_token':t,'refresh_token':'r','token_type':'bearer','expires_in':3600,'expires_at':exp,'user':{'id':i,'email':email,'aud':'authenticated','role':'authenticated','app_metadata':{},'user_metadata':{},'factors':FACTORS.get(i,[])}}
+    return {'access_token':t,'refresh_token':f'{i}:{email}:{aal}','token_type':'bearer','expires_in':3600,'expires_at':exp,'user':{'id':i,'email':email,'aud':'authenticated','role':'authenticated','app_metadata':{},'user_metadata':{},'factors':FACTORS.get(i,[])}}
 q = lambda s: s.replace("'", "''")
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -19,6 +19,14 @@ class H(BaseHTTPRequestHandler):
     def handle_any(self):
         raw = self.rfile.read(int(self.headers.get('Content-Length') or 0))
         p = self.path
+        if p.startswith('/api/auth'):
+            h = {k: v for k, v in self.headers.items() if k.lower() in ('authorization','content-type','cookie','origin','host','x-rx')}
+            try: r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:4001' + p, raw, h, method='POST'))
+            except urllib.error.HTTPError as e: r = e
+            data = r.read(); self.send_response(r.status)
+            for k in ('Content-Type', 'Set-Cookie'):
+                if r.headers.get(k): self.send_header(k, r.headers[k])
+            self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data); return
         if p.startswith('/rest/v1'):
             h = {k: v for k, v in self.headers.items() if k.lower() in ('authorization','content-type','prefer','accept','content-profile','accept-profile')}
             if h.get('Authorization') == 'Bearer local-anon': del h['Authorization']
@@ -30,7 +38,11 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(raw); i = str(uuid.uuid4())
             sql(f"insert into auth.users values ('{i}','{q(d['email'])}',now(),'{q(json.dumps(d.get('data') or {}))}')"); return self.send(200, session(i, d['email']))
         if p.startswith('/auth/v1/token'):
-            d = json.loads(raw); i = sql(f"select id from auth.users where email='{q(d.get('email',''))}'")
+            d = json.loads(raw)
+            if 'refresh_token' in d:
+                parts = d['refresh_token'].split(':')
+                return self.send(200, session(parts[0], parts[1], parts[2]))
+            i = sql(f"select id from auth.users where email='{q(d.get('email',''))}'")
             return self.send(200, session(i, d['email'])) if i else self.send(400, {'error_description':'Invalid login'})
         if p.startswith('/auth/v1/user') or p.startswith('/auth/v1/factors'):
             c = self.headers['Authorization'].split()[1].split('.')[1]

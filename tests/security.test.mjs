@@ -485,3 +485,21 @@ test('G11 account deletion: admin only, closed jobs only, personal details remov
   assert.equal(sql(`select contact_name || '|' || phone || '|' || address from request_private where request_id='${r}'`), 'Deleted user||')
   await denied(rpc(c, 'submit_request', request()), 'closed account')
 })
+
+test('G08 agreement is recorded at sign-up and nobody else can read or forge it', async () => {
+  const id = '00000000-0000-0000-0000-0000000000c7'
+  sql(`insert into auth.users values ('${id}','consent@t.in',now(),'{"role":"center_admin","terms_version":"2026-12-17"}')`)
+  const mine = await get({ id }, '/consents?select=document&order=document')
+  assert.deepEqual(
+    mine.map((c) => c.document),
+    ['center-agreement', 'privacy', 'terms'],
+  )
+  await denied(http(U.b, `/consents?user_id=eq.${id}`), 'another user reads')
+  await denied(http({ id }, '/consents', 'POST', { user_id: id, document: 'terms', version: '2000-01-01' }), 'forge')
+  await denied(http({ id }, `/consents?user_id=eq.${id}`, 'DELETE'), 'delete')
+  const tech = await get(U.tA, '/consents?select=document')
+  assert.deepEqual(
+    tech.map((c) => c.document),
+    ['technician-terms'],
+  )
+})
