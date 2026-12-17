@@ -55,10 +55,21 @@ export default function Admin() {
             Asked {when(d.created_at)}
           </p>
           {d.processed_at ? (
-            <p className="success">
-              Personal details removed {when(d.processed_at)}. Ban this user's login in the Supabase dashboard, and remove any uploaded
-              photos there.
-            </p>
+            <>
+              <p className="success">Personal details removed {when(d.processed_at)}.</p>
+              <Form
+                kind="danger"
+                submit="Delete uploaded files and disable the login"
+                confirm="This deletes the customer's uploaded photos and disables their login for good. Continue?"
+                onSubmit={async () => {
+                  const { error } = await supabase.functions.invoke('close-account', { body: { user: d.user_id } })
+                  if (error) {
+                    const body = await (error as { context?: Response }).context?.json?.().catch(() => null)
+                    throw new Error(body?.error ?? 'Could not finish closing the account.')
+                  }
+                }}
+              />
+            </>
           ) : (
             <Form
               kind="danger"

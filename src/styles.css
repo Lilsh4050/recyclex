@@ -607,3 +607,19 @@ aside nav a {
   height: 200px;
   background: #fff;
 }
+
+.chart {
+  margin: 0.8rem 0;
+}
+.chart svg {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

@@ -3,7 +3,24 @@ import { Link } from 'react-router-dom'
 import { locate, MapView } from '../lib/map'
 import { Avatar, Gallery } from '../lib/media'
 import { rpc, supabase } from '../lib/supabase'
-import { Badge, CATEGORIES, Checks, Empty, Field, Form, fromIST, istDay, money, rows, Select, State, Stats, useLoad, when } from '../lib/ui'
+import {
+  Badge,
+  BarChart,
+  CATEGORIES,
+  Checks,
+  Empty,
+  Field,
+  Form,
+  fromIST,
+  istDay,
+  money,
+  rows,
+  Select,
+  State,
+  Stats,
+  useLoad,
+  when,
+} from '../lib/ui'
 import { Changes, type Invoice, InvoiceView } from './Shared'
 
 const DAYS: [string, string][] = [
@@ -239,6 +256,30 @@ export const CenterDashboard = () => (
               ))}
             </ol>
           )}
+          <h2>Charts</h2>
+          <div className="grid">
+            <BarChart
+              title="Requests by status"
+              data={Object.entries(
+                jobs.reduce<Record<string, number>>((m, j) => {
+                  const k = j.status.replace(/_/g, ' ')
+                  m[k] = (m[k] ?? 0) + 1
+                  return m
+                }, {}),
+              )}
+            />
+            <BarChart
+              title="Revenue from completed jobs, by month the request was made (₹)"
+              format={(n) => String(Math.round(n))}
+              data={Object.entries(
+                done.reduce<Record<string, number>>((m, j) => {
+                  const k = j.created_at.slice(0, 7)
+                  m[k] = (m[k] ?? 0) + Number(j.final_cost ?? 0)
+                  return m
+                }, {}),
+              ).sort()}
+            />
+          </div>
           <h2>Requests by appliance</h2>
           {problems.length === 0 && <Empty>No data yet.</Empty>}
           {problems.map(([name, n]) => (

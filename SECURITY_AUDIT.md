@@ -55,7 +55,7 @@ Supabase security advisor after migration 6: no errors. 65 `SECURITY DEFINER` fu
 | Sign-in rate limits | NEEDS REVIEW | Sign-ins now reach Supabase from the Vercel server, so its per-IP limits are shared by all users and are weaker against one attacker. Add a CAPTCHA or a per-visitor limit before real users |
 | Password reset and change | NEEDS REVIEW | Built; needs a live project and email sending |
 | MFA for admins | NEEDS REVIEW | The database refusal is tested locally. The setup screen was run only against a stand-in; try it with a real authenticator. Center and technician accounts have no second step |
-| Account deletion | NEEDS REVIEW | Admin removes a customer's personal details once nothing is open (`G11`). The login itself and uploaded files must be removed by hand in the dashboard. Center and technician accounts are handled by hand |
+| Account deletion | NEEDS REVIEW | Admin removes personal details (`G11`, tested locally), then a second button runs the `close-account` function, which deletes the customer's job photos and disables and anonymises the login. The function checks the caller is a platform admin and that details were removed first. Not run against real Supabase yet. Center and technician accounts are handled by hand |
 | File uploads and Storage | NEEDS REVIEW | Private buckets, type and size limits, signed links. Not run on real Storage. No malware scan; users cannot delete an upload |
 | AI assistant | NEEDS REVIEW | Function written with sign-in, size and daily limits. Deployed, not yet called; needs an API key |
 | SMS, email notifications, payments | NOT IMPLEMENTED | No payments are taken |
@@ -77,3 +77,7 @@ Do not deploy for real users. Required first: repeat the isolation tests on the 
 |---|---|---|
 | Remove technician | PASS (local) | Test G09: only the owning center; access and technician role end at once; history kept. Storage files of a removed technician (profile photo) are not deleted |
 | Invitation email function | NEEDS REVIEW | Checks the caller is the owner of a verified center and the technician belongs to that center. Uses the service-role key that Supabase supplies to the function. Not tested with a real sign-in yet; the click-through uses a stand-in. Anyone able to add a technician at a verified center can make ReCycleX email that address (limited by Supabase email limits) |
+
+
+## Charts (0 new risk)
+Bar charts on the center dashboard use only that center's own loaded data. Checked by build and click-through; not looked at on a phone.

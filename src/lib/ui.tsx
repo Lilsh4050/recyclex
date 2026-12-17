@@ -192,6 +192,53 @@ export function Checks({
   )
 }
 export const Badge = ({ status }: { status: string }) => <span className={`badge ${status}`}>{status.replace(/_/g, ' ')}</span>
+/** A simple bar chart drawn from real numbers. The same numbers are in a table for screen readers. */
+export function BarChart({ title, data, format = String }: { title: string; data: [string, number][]; format?: (n: number) => string }) {
+  const max = Math.max(1, ...data.map((d) => d[1]))
+  const w = 56
+  if (!data.length)
+    return (
+      <figure className="chart card">
+        <b>{title}</b>
+        <p className="muted">No data yet.</p>
+      </figure>
+    )
+  return (
+    <figure className="chart card">
+      <figcaption>
+        <b>{title}</b>
+      </figcaption>
+      <svg viewBox={`0 0 ${data.length * w} 130`} role="img" aria-label={title}>
+        {data.map(([label, n], i) => {
+          const h = Math.round((n / max) * 80)
+          return (
+            <g key={label} transform={`translate(${i * w},0)`}>
+              <rect x="10" y={95 - h} width={w - 20} height={h} rx="3" fill="#16A34A" />
+              <text x={w / 2} y={90 - h} textAnchor="middle" fontSize="10" fill="#111827">
+                {format(n)}
+              </text>
+              <text x={w / 2} y="112" textAnchor="middle" fontSize="9" fill="#4b5563">
+                {label.length > 9 ? `${label.slice(0, 8)}…` : label}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+      <table className="sr-only">
+        <caption>{title}</caption>
+        <tbody>
+          {data.map(([label, n]) => (
+            <tr key={label}>
+              <th>{label}</th>
+              <td>{format(n)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  )
+}
+
 export const Stats = ({ items }: { items: [string, string | number][] }) => (
   <div className="stats">
     {items.map(([k, v]) => (
