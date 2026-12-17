@@ -30,9 +30,9 @@ Customer, center and technician A/B isolation, anonymous, forged and expired tok
 `tests/e2e/run.sh` runs a repair in all four roles, a resale pickup and most pages in headless Chromium, with a local stand-in for Supabase sign-in. It found one defect (technician pages failed on an ambiguous query), which was fixed and retested. Not covered: real sign-in, email confirmation, password reset, file upload, maps, location and the AI function.
 
 ## Live Supabase project
-Migrations 1-4 applied on 17 Dec 2026. **Migration 0005 is not applied**: the attempt timed out waiting for a confirmation, and a query afterwards showed no change. The current app needs it. The AI function is not deployed. Fingerprints of functions, policies, constraints, triggers and table privileges match the locally tested database (PASS, for schema match only).
+Migrations 1-5 applied on 17 Dec 2026. Table, policy, constraint, trigger and function counts, and a hash of all function bodies, match the locally tested database (PASS, for schema match only). Both storage buckets are private. The `assistant` function is deployed with sign-in required; it has no API key and has not been called.
 
-Supabase security advisor: warnings only. 26 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as all writes go through them (NEEDS REVIEW when any function changes). `btree_gist` is installed in the public schema (Low, open).
+Supabase security advisor after migration 5: no errors. 58 `SECURITY DEFINER` functions are callable by signed-in users; this is intended, as writes and access checks go through them (NEEDS REVIEW when any function changes). `ai_usage` has RLS with no policy, which is intended. `btree_gist` is installed in the public schema (Low, open).
 
 ## Checks that were run
 | Check | Result | Status |
@@ -53,7 +53,7 @@ Supabase security advisor: warnings only. 26 `SECURITY DEFINER` functions are ca
 | MFA for admins | NOT IMPLEMENTED | |
 | Account deletion | NOT IMPLEMENTED | Users can request it; nothing processes the request yet |
 | File uploads and Storage | NEEDS REVIEW | Private buckets, type and size limits, signed links. Not run on real Storage. No malware scan; users cannot delete an upload |
-| AI assistant | NEEDS REVIEW | Function written with sign-in, size and daily limits. Not deployed or run; needs an API key |
+| AI assistant | NEEDS REVIEW | Function written with sign-in, size and daily limits. Deployed, not yet called; needs an API key |
 | SMS, email notifications, payments | NOT IMPLEMENTED | No payments are taken |
 | Security headers and CSP (`vercel.json`) | NEEDS REVIEW | Check on the deployed site |
 | Audit log | NEEDS REVIEW | Written in 0004; does not record failed logins; database admins can alter it |
