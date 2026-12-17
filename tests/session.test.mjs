@@ -42,6 +42,22 @@ test('only sign-in calls pass through', async () => {
   for (const path of ['admin/users', 'user', '../../rest/v1/profiles', 'token?grant_type=id_token', 'signup/../admin'])
     assert.equal((await ask(path)).status, 404, path)
 })
+test('authenticator challenge and answer are made together, from this server', async () => {
+  const f = '11111111-2222-3333-4444-555555555555'
+  const before = calls.length
+  const c = await ask(`factors/${f}/challenge`, { headers: { authorization: 'Bearer user-token' } })
+  assert.equal((await c.json()).id, 'created-on-verify')
+  assert.equal(calls.length, before, 'no call to Supabase yet')
+  assert.equal((await ask(`factors/${f}/challenge`)).status, 401)
+  await ask(`factors/${f}/verify`, {
+    body: { challenge_id: 'created-on-verify', code: '123456' },
+    headers: { authorization: 'Bearer user-token' },
+  })
+  assert.equal(calls.length - before, 2)
+  assert.match(calls.at(-2).url, /challenge$/)
+  assert.match(calls.at(-1).url, /verify$/)
+  assert.equal(calls.at(-1).body.code, '123456')
+})
 test('logging out clears the cookie', async () => {
   assert.ok((await ask('logout?scope=global')).headers.get('set-cookie').includes('Max-Age=0'))
 })

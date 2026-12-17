@@ -6,7 +6,7 @@ type Enrolment = { id: string; qr: string; secret: string }
 
 /** Keeps the administrator screens closed until an authenticator code is entered. The database checks this too. */
 export default function RequireMfa({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ passed: boolean; factor?: string }>()
+  const [state, setState] = useState<{ passed: boolean; factor?: string; unfinished?: boolean }>()
   const [enrolment, setEnrolment] = useState<Enrolment>()
   const [error, setError] = useState('')
 
@@ -16,7 +16,7 @@ export default function RequireMfa({ children }: { children: ReactNode }) {
     if (level.data.currentLevel === 'aal2') return setState({ passed: true })
     const list = await supabase.auth.mfa.listFactors()
     if (list.error) return setError(list.error.message)
-    setState({ passed: false, factor: list.data.totp[0]?.id })
+    setState({ passed: false, factor: list.data.totp[0]?.id, unfinished: list.data.all.some((x) => x.status === 'unverified') })
   }, [])
   useEffect(() => {
     void check()
@@ -51,10 +51,16 @@ export default function RequireMfa({ children }: { children: ReactNode }) {
       <h1>Second sign-in step</h1>
       <div className="card">
         <p>Administrator accounts need a code from an authenticator app, such as Google Authenticator.</p>
+        {state.unfinished && !state.factor && !enrolment && (
+          <p className="warning">
+            An earlier setup was not finished, and its secret cannot be shown again. Delete the old ReCycleX entry in your app, press the
+            button below, and scan the new QR code. Do not refresh the page until you have entered the code.
+          </p>
+        )}
         {!state.factor && !enrolment && <Form submit="Set up authenticator" onSubmit={enrol} />}
         {enrolment && (
           <>
-            <p>Scan this with the app, or type the key in by hand.</p>
+            <p>Scan this with the app, or type the key in by hand. Use only this QR code, and do not refresh the page.</p>
             <img className="qr" src={enrolment.qr} alt="QR code for the authenticator app" />
             <p>
               <code>{enrolment.secret}</code>
@@ -63,6 +69,7 @@ export default function RequireMfa({ children }: { children: ReactNode }) {
         )}
         {(state.factor || enrolment) && (
           <Form submit="Confirm code" onSubmit={verify}>
+            <p className="muted">The app shows a new code every 30 seconds. Type the one on screen now and press Confirm straight away.</p>
             <Field label="6-digit code" name="code" pattern="[0-9]{6}" />
           </Form>
         )}

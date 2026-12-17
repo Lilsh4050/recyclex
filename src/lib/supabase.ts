@@ -7,7 +7,7 @@ const base = url || 'http://not-configured.invalid'
 
 /** Matches the placeholder in api/auth.ts. */
 const HELD = 'held-in-cookie'
-const TOKEN_CALLS = /^(token\?|signup|verify|factors\/[0-9a-f-]+\/verify|logout)/
+const TOKEN_CALLS = /^(token\?|signup|verify|factors\/[0-9a-f-]+\/(verify|challenge)|logout)/
 
 // Sign-in data lives in memory only. Nothing is written to localStorage or sessionStorage.
 const memory = new Map<string, string>()
