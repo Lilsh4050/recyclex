@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { configured, rpc, supabase } from './lib/supabase'
-import { rows, useLoad, when } from './lib/ui'
+import { Form, rows, useLoad, when } from './lib/ui'
 import Landing from './pages/Landing'
 import Auth from './pages/Auth'
 import { CustomerHome, NewRequest, RequestDetail } from './pages/Customer'
@@ -30,7 +30,6 @@ export default function App() {
     if (!userId) return
     void (async () => {
       try {
-        await rpc('claim_technician_invite')
         setProfile(await rows<Profile>(supabase.from('profiles').select('*').eq('id', userId).single()))
       } catch (e) { setError((e as Error).message) }
     })()
@@ -57,6 +56,7 @@ export default function App() {
       </header>
       <main>
         <Notifications />
+        {profile.role === 'customer' && <TechnicianInvites />}
         <Routes>
           {profile.role === 'customer' && <>
             <Route path="/" element={<CustomerHome />} />
@@ -71,6 +71,19 @@ export default function App() {
       </main>
     </>
   )
+}
+
+/** An account becomes a technician account only when its owner says so here. */
+function TechnicianInvites() {
+  const { data, error } = useLoad(() => rpc<{ id: string; center_name: string }[]>('my_technician_invites'))
+  if (error) return <p className="error" role="alert">{error}</p>
+  return <>{data?.map(i => (
+    <div className="card" key={i.id}>
+      <p><b>{i.center_name}</b> invited you to join as a technician. Accepting turns this into a technician account. Ignore this if you do not work there.</p>
+      <Form submit="Accept invitation" confirm={`Join ${i.center_name} as a technician? This cannot be undone here.`}
+        onSubmit={async () => { await rpc('accept_technician_invite', { p_tech: i.id }); window.location.reload() }} />
+    </div>
+  ))}</>
 }
 
 function Notifications() {

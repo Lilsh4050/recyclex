@@ -35,7 +35,7 @@ export default function Auth() {
             </label>
             <Field label="Full name" name="name" />
             <Field label="Phone number" name="phone" type="tel" pattern="[0-9]{10}" placeholder="10 digits" />
-            <p className="muted">Technicians: choose Customer and use the email your service center added.</p>
+            <p className="muted">Technicians: choose Customer and use the email your service center added, then accept the invitation.</p>
           </>}
           <Field label="Email" name="email" type="email" />
           <Field label="Password" name="password" type="password" minLength={8} />

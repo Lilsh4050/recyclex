@@ -78,7 +78,7 @@ export function RequestDetail() {
     const [request, quotes, assignment, otp, costs] = await Promise.all([
       rows<Request>(supabase.from('repair_requests').select('*').eq('id', id!).single()),
       one<Quote[]>('service_quotations', '*, service_centers(name, service_pins)'),
-      rows<{ technicians: { name: string; phone: string } }[]>(supabase.from('technician_assignments').select('technicians(name, phone)').eq('request_id', id!).eq('active', true)),
+      rpc<{ name: string; phone: string | null }[]>('my_technician', { p_request: id }),
       one<{ code: string }[]>('job_otps'),
       one<{ id: string; extra_amount: number; reason: string; status: string }[]>('cost_approvals'),
     ])
@@ -89,7 +89,7 @@ export function RequestDetail() {
   if (!data) return <State data={data} error={error} />
   const { request: r, quotes, assignment, otp, costs } = data
   const act = async (name: string, args: Record<string, unknown>) => { await rpc(name, args); await reload() }
-  const tech = assignment[0]?.technicians
+  const tech = assignment[0]
 
   return (
     <>
@@ -98,8 +98,10 @@ export function RequestDetail() {
       <div className="card"><p>{r.description}</p><p className="muted">You asked for {when(r.preferred_start)} to {when(r.preferred_end)}</p>
         {r.final_cost != null && <p><b>Final cost: {money(r.final_cost)}</b></p>}</div>
 
-      {tech && r.status !== 'cancelled' && <div className="card"><b>Technician: {tech.name}</b> · <a href={`tel:${tech.phone}`}>{tech.phone}</a>
-        {otp[0] && ['technician_assigned', 'on_the_way'].includes(r.status) && <p className="success">Start code: <b>{otp[0].code}</b>. Share it only after the technician arrives.</p>}</div>}
+      {tech && r.status !== 'cancelled' && <div className="card"><b>Technician: {tech.name}</b>{tech.phone && <> · <a href={`tel:${tech.phone}`}>{tech.phone}</a></>}
+        {otp[0] && ['technician_assigned', 'on_the_way'].includes(r.status) && <p className="success">Start code: <b>{otp[0].code}</b>. Share it only after the technician arrives.</p>}
+        {otp[0] && ['technician_assigned', 'on_the_way'].includes(r.status) &&
+          <Form submit="Create a new code" confirm="Replace the current start code?" onSubmit={() => act('regenerate_start_code', { p_request: r.id })} />}</div>}
 
       {costs.map(c => <div className="card" key={c.id}><b>Extra cost {money(c.extra_amount)}</b> <Badge status={c.status} /><p>{c.reason}</p>
         {c.status === 'pending' && <div className="row">

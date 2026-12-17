@@ -6,7 +6,8 @@ Repair It. Reuse It. Recycle It.
 
 1. Create a free project at supabase.com.
 2. In the Supabase SQL Editor, run these files in order, once each:
-   `supabase/migrations/0001_schema.sql`, `0002_security.sql`, `0003_workflow.sql`.
+   `supabase/migrations/0001_schema.sql`, `0002_security.sql`, `0003_workflow.sql`,
+   `0004_hardening.sql`.
    Never run anything from `supabase/tests` on Supabase.
 3. Authentication > Sign In / Providers > Email: keep **Confirm email** ON. Technician accounts are linked by
    confirmed email, so turning it off would let anyone claim an invite.
@@ -30,7 +31,7 @@ Sign up in the app, then run in the SQL Editor:
 3. Customer: book a repair with the same PIN code and appliance category.
 4. Center: send a quotation. A second verified center lets you compare.
 5. Customer: select a quotation.
-6. Center: add a technician. The technician signs up as "Customer" with that exact email.
+6. Center: add a technician. The technician signs up as "Customer" with that exact email and accepts the invitation.
 7. Center: assign the technician.
 8. Technician: On the way, then enter the start code shown to the customer, then complete.
 9. Customer: rate the job.
@@ -45,7 +46,7 @@ Built: sign-up and roles, center registration and verification, repair requests,
 category, quotations and selection, technician invite and assignment, overlap prevention, start code,
 extra-cost approval, completion, ratings, in-app notifications, cancellation.
 
-Tested: database rules on local PostgreSQL 16 (`supabase/tests`), and TypeScript build.
+`0004_hardening.sql` has been syntax-checked only and has never run on a database. See SECURITY_AUDIT.md.
 Not yet tested: against a real Supabase project, or clicked through in a browser.
 
 Pending: photo/video uploads, saved addresses and profile editing, editing technicians and center details,

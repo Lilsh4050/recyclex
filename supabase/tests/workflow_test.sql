@@ -62,7 +62,7 @@ set test.uid = '00000000-0000-0000-0000-000000000003';
 select ok((select count(*) = 2 from request_private), 'selected center sees contact details');
 select add_technician('tech@t.test','Rahul','9000000003','{Washing Machine}','09:00','18:00','{1,2,3,4,5,6,7}');
 set test.uid = '00000000-0000-0000-0000-000000000005';
-select ok(claim_technician_invite(), 'invited technician is linked');
+select ok(accept_technician_invite((select id from my_technician_invites())), 'invited technician is linked');
 set test.uid = '00000000-0000-0000-0000-000000000003';
 select id as tech from technicians \gset
 select assign_technician(:'r', :'tech');
