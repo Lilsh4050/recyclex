@@ -23,4 +23,5 @@ const signIn = (mode: string): Plugin => ({
   },
 })
 
-export default defineConfig(({ mode }) => ({ plugins: [react(), signIn(mode)] }))
+// assetsInlineLimit 0: nothing is inlined as a data: URL, because the strict CSP blocks data: fonts.
+export default defineConfig(({ mode }) => ({ plugins: [react(), signIn(mode)], build: { assetsInlineLimit: 0 } }))
