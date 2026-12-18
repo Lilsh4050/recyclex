@@ -108,6 +108,20 @@ with sync_playwright() as pw:
         assert cust.evaluate('() => document.cookie') == '', 'script can read a cookie'
         assert any(c['name'] == 'rx_rt' and c['httpOnly'] for c in cust.context.cookies())
     step('stays signed in after reload, no token readable by scripts', tokens)
+    def mobile():
+        bad = []
+        for pg, paths in ((cust, ['/', '/assistant', '/new', '/history', '/sell-recycle', '/account']),
+                          (center, ['/', '/requests', '/jobs', '/technicians', '/calendar', '/collection', '/complaints', '/business', '/account']),
+                          (tech, ['/', '/history', '/account'])):
+            pg.set_viewport_size({'width': 360, 'height': 780})
+            for p in paths:
+                pg.goto(U + p); pg.wait_for_timeout(900)
+                over = pg.evaluate('() => document.documentElement.scrollWidth - document.documentElement.clientWidth')
+                if over > 1: bad.append(f'{p} overflows by {over}px')
+                pg.screenshot(path=f'/tmp/e2e/m-{abs(hash(p + str(id(pg)))) % 10000}.png', full_page=True)
+            pg.set_viewport_size({'width': 1280, 'height': 900})
+        assert not bad, '; '.join(bad)
+    step('phone width: no sideways scrolling on any page', mobile)
     def removetech():
         nav(center, 'Technicians'); center.get_by_text('Add a technician').click(); add = center.locator('details.card').last
         add.get_by_label('Email (the invitation is sent here)').fill('gone@t.test'); add.get_by_label('Name', exact=True).fill('Gone'); add.get_by_label('Phone', exact=True).fill('9000000002')

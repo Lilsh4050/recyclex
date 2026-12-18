@@ -81,3 +81,6 @@ Do not deploy for real users. Required first: repeat the isolation tests on the 
 
 ## Charts (0 new risk)
 Bar charts on the center dashboard use only that center's own loaded data. Checked by build and click-through; not looked at on a phone.
+
+## Phone layout
+The click-through opens every customer, center and technician page at 360 px wide and checks that nothing scrolls sideways (all passed locally). Looks were not reviewed on a real phone.
