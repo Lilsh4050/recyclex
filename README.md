@@ -19,7 +19,7 @@ Repair It. Reuse It. Recycle It.
 
 ### AI assistant (optional)
 
-Deploy `supabase/functions/assistant`, then add the function secrets `ANTHROPIC_API_KEY` and `SITE_URL` (your site address).
+Deploy `supabase/functions/assistant`, then add the function secrets `GEMINI_API_KEY` and `SITE_URL` (your site address).
 Without a key the page says the assistant is off and shows a fixed safety checklist.
 
 ### Make yourself platform admin (verifies service centers)

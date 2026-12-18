@@ -1,4 +1,4 @@
-// Server-side AI assistant. The API key stays here. Set it with the ANTHROPIC_API_KEY function secret.
+// Server-side AI assistant (Google Gemini). The API key stays here. Set it with the GEMINI_API_KEY function secret.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
@@ -37,22 +37,22 @@ Deno.serve(async (req) => {
   )
     return reply(400, { error: 'Invalid request' })
 
-  const key = Deno.env.get('ANTHROPIC_API_KEY')
+  const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) return reply(503, { error: 'The AI assistant is not switched on yet (no API key configured).' })
   const quota = await db.rpc('consume_ai_quota') // also rejects callers who are not signed in
   if (quota.error) return reply(401, { error: 'Please log in' })
   if (!quota.data) return reply(429, { error: 'Daily assistant limit reached.' })
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const model = Deno.env.get('AI_MODEL') ?? 'gemini-3.5-flash-lite'
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       signal: AbortSignal.timeout(20_000),
-      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: Deno.env.get('AI_MODEL') ?? 'claude-haiku-5-5',
-        max_tokens: 500,
-        system: `${SYSTEM}\nAppliance: ${body.category}`,
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        systemInstruction: { parts: [{ text: `${SYSTEM}\nAppliance: ${body.category}` }] },
+        contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        generationConfig: { maxOutputTokens: 500 },
       }),
     })
     if (!res.ok) {
@@ -60,7 +60,10 @@ Deno.serve(async (req) => {
       return reply(502, { error: 'The AI assistant could not answer.' })
     }
     const out = await res.json()
-    const text = out.content?.find((c: { type: string }) => c.type === 'text')?.text
+    const text = out.candidates?.[0]?.content?.parts
+      ?.map((p: { text?: string }) => p.text ?? '')
+      .join('')
+      .trim()
     return text ? reply(200, { reply: text }) : reply(502, { error: 'The AI assistant could not answer.' })
   } catch {
     return reply(504, { error: 'The AI assistant took too long.' })
