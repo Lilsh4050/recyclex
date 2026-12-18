@@ -1,3 +1,4 @@
+import { AlertTriangle, CheckCircle2, FileText, Hourglass, Inbox, Star, TrendingUp, Users, Wallet, Wrench, XCircle } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { locate, MapView } from '../lib/map'
@@ -212,28 +213,33 @@ export const CenterDashboard = () => (
       )
       return (
         <>
-          <div className="row">
-            <h1>{center.name}</h1>
+          <div className="page-head">
+            <div>
+              <h1>{center.name}</h1>
+              <p className="muted">Overview of your requests, quotations and jobs.</p>
+            </div>
             <Badge status={center.status} />
           </div>
           <Stats
             items={[
-              ['Requests received', received],
-              ['Delayed jobs', late.length],
-              ['Open requests', jobs.filter((j) => !j.selected_center_id && j.status !== 'cancelled').length],
-              ['Quotations sent', quotes.length],
-              ['Accepted', won],
-              ['Conversion', quotes.length ? `${Math.round((100 * won) / quotes.length)}%` : '–'],
-              ['Active jobs', mine.filter(active).length],
-              ['Completed', done.length],
-              ['Cancelled', mine.filter((j) => j.status === 'cancelled').length],
-              ['Technicians', techs.filter((t) => t.active).length],
-              ['Revenue (completed)', money(done.reduce((a, j) => a + Number(j.final_cost ?? 0), 0))],
+              ['Requests received', received, Inbox],
+              ['Open requests', jobs.filter((j) => !j.selected_center_id && j.status !== 'cancelled').length, Hourglass, 'amber'],
+              ['Quotations sent', quotes.length, FileText, 'blue'],
+              ['Accepted', won, CheckCircle2],
+              ['Conversion', quotes.length ? `${Math.round((100 * won) / quotes.length)}%` : '–', TrendingUp],
+              ['Active jobs', mine.filter(active).length, Wrench, 'blue'],
+              ['Delayed jobs', late.length, AlertTriangle, late.length ? 'red' : undefined],
+              ['Completed', done.length, CheckCircle2],
+              ['Cancelled', mine.filter((j) => j.status === 'cancelled').length, XCircle, 'red'],
+              ['Technicians', techs.filter((t) => t.active).length, Users],
+              ['Revenue (completed)', money(done.reduce((a, j) => a + Number(j.final_cost ?? 0), 0)), Wallet],
               [
                 'Rating',
                 average(ratings.map((r) => r.center_score))
                   ? `★ ${average(ratings.map((r) => r.center_score))} (${ratings.length})`
                   : 'None yet',
+                Star,
+                'amber',
               ],
             ]}
           />
@@ -243,21 +249,40 @@ export const CenterDashboard = () => (
             </p>
           )}
           <h2>Recent activity</h2>
-          {activity.length === 0 && <Empty>No activity yet.</Empty>}
+          {activity.length === 0 && <Empty icon={Inbox}>No activity yet.</Empty>}
           {activity.length > 0 && (
-            <ol className="timeline card">
-              {activity.map((a) => (
-                <li key={a.id}>
-                  <b>
-                    RX-{jobs.find((j) => j.id === a.request_id)?.code} · {a.status.replace(/_/g, ' ')}
-                  </b>
-                  <span className="muted">{when(a.created_at)}</span>
-                </li>
-              ))}
-            </ol>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Request</th>
+                    <th>Appliance</th>
+                    <th>Update</th>
+                    <th>When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activity.slice(0, 8).map((a) => {
+                    const j = jobs.find((x) => x.id === a.request_id)
+                    return (
+                      <tr key={a.id}>
+                        <td>
+                          <b>RX-{j?.code}</b>
+                        </td>
+                        <td>{j?.category}</td>
+                        <td>
+                          <Badge status={a.status} />
+                        </td>
+                        <td className="muted">{when(a.created_at)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
           <h2>Charts</h2>
-          <div className="grid">
+          <div className="charts">
             <BarChart
               title="Requests by status"
               data={Object.entries(
@@ -282,33 +307,42 @@ export const CenterDashboard = () => (
           </div>
           <h2>Requests by appliance</h2>
           {problems.length === 0 && <Empty>No data yet.</Empty>}
-          {problems.map(([name, n]) => (
-            <label key={name}>
-              {name} · {n}
-              <progress max={problems[0][1]} value={n} />
-            </label>
-          ))}
+          <div className="card">
+            {problems.map(([name, n]) => (
+              <div key={name} style={{ marginBottom: '0.8rem' }}>
+                <div className="row" style={{ marginBottom: '0.25rem' }}>
+                  <span>{name}</span>
+                  <b>{n}</b>
+                </div>
+                <div className="bar" role="img" aria-label={`${name}: ${n}`}>
+                  <i style={{ width: `${(100 * n) / problems[0][1]}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
           <h2>Technician performance</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Jobs</th>
-                <th>Rating</th>
-              </tr>
-            </thead>
-            <tbody>
-              {techs
-                .filter((t) => !t.removed_at)
-                .map((t) => (
-                  <tr key={t.id}>
-                    <td>{t.name}</td>
-                    <td>{assignments.filter((a) => a.technician_id === t.id && a.active).length}</td>
-                    <td>{average(ratings.filter((r) => r.technician_id === t.id).map((r) => r.technician_score)) ?? '–'}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Jobs</th>
+                  <th>Rating</th>
+                </tr>
+              </thead>
+              <tbody>
+                {techs
+                  .filter((t) => !t.removed_at)
+                  .map((t) => (
+                    <tr key={t.id}>
+                      <td>{t.name}</td>
+                      <td>{assignments.filter((a) => a.technician_id === t.id && a.active).length}</td>
+                      <td>{average(ratings.filter((r) => r.technician_id === t.id).map((r) => r.technician_score)) ?? '–'}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
           <h2>Recent reviews</h2>
           {ratings
             .filter((r) => r.review)

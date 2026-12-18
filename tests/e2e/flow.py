@@ -9,9 +9,11 @@ with sync_playwright() as pw:
     def person(name, role):
         pg = br.new_context(viewport={'width':1280,'height':900}).new_page(); pg.set_default_timeout(8000)
         pg.on('pageerror', lambda e: problems.append(f'{name} JS: {e}'))
+        pg.on('console', lambda m: m.type == 'error' and 'Failed to load resource' not in m.text and problems.append(f'{name} console: {m.text[:160]}'))
         pg.on('dialog', lambda d: d.accept())
         pg.goto(U + '/auth'); pg.get_by_role('button', name='Create a new account').click()
-        pg.get_by_label('I am a').select_option(role); pg.get_by_label('Full name').fill(name); pg.get_by_label('Phone number').fill('9999999999')
+        if role == 'center_admin': pg.get_by_role('radio', name='Service center owner').check()
+        pg.get_by_label('Full name').fill(name); pg.get_by_label('Phone number').fill('9999999999')
         pg.get_by_label('Email').fill(f'{name}@t.test'); pg.get_by_label('Password').fill('Passw0rd!x'); pg.get_by_label('I agree').check()
         pg.get_by_role('button', name='Sign up').click()
         try: pg.locator('aside').wait_for()
@@ -21,12 +23,16 @@ with sync_playwright() as pw:
         pg.locator('aside nav').get_by_role('link', name=label, exact=True).click(); pg.wait_for_timeout(900)
         for t in pg.locator('.error').all_inner_texts(): problems.append(f'{label}: {t}')
         if shot: pg.screenshot(path=f'/tmp/e2e/{shot}.png', full_page=True)
+    def yes(pg):
+        # Confirmation boxes are our own dialog now: answer yes when one is open.
+        pg.wait_for_timeout(250)
+        if pg.locator('dialog.confirm[open]').count(): pg.get_by_role('button', name='Yes, continue').click()
     def press(pg, name):
-        pg.get_by_role('button', name=name, exact=True).first.click(); pg.wait_for_timeout(900)
+        pg.get_by_role('button', name=name, exact=True).first.click(); yes(pg); pg.wait_for_timeout(900)
         for t in pg.locator('.error').all_inner_texts(): problems.append(f'after "{name}": {t}')
     def step(label, fn):
         try: fn(); print('ok  ', label)
-        except Exception as e: print('FAIL', label, str(e).split('\n')[0][:200]); problems.append(label)
+        except Exception as e: print('FAIL', label, str(e).split('\n')[0][:600]); problems.append(label)
 
     pub = br.new_page(); pub.goto(U + '/'); pub.wait_for_timeout(500); pub.screenshot(path='/tmp/e2e/landing.png', full_page=True)
     center = person('center', 'center_admin')
@@ -95,12 +101,34 @@ with sync_playwright() as pw:
     step('customer sees timeline and center details', timeline)
     def delete():
         nav(cust, 'Profile'); press(cust, 'Request account deletion'); admin.reload(); admin.wait_for_timeout(1500); press(admin, 'Remove personal details')
-    step('assistant offline fallback', lambda: (nav(cust, 'AI assistant'), press(cust, 'Start'), cust.get_by_label('Describe the problem').fill('It will not start'), cust.get_by_role('button', name='Send').click(), cust.get_by_text('fixed text, not AI').wait_for()))
-    cust.set_viewport_size({'width':390,'height':800}); cust.get_by_role('button', name='Menu').click(); cust.screenshot(path='/tmp/e2e/mobile.png')
+    step('assistant offline fallback', lambda: (nav(cust, 'AI assistant'), cust.get_by_role('button', name='Air Conditioner').click(), cust.get_by_label('Describe the problem').fill('It will not start'), cust.get_by_role('button', name='Send').click(), cust.get_by_text('fixed text, not AI').wait_for()))
+    cust.set_viewport_size({'width':390,'height':800}); cust.get_by_role('button', name='Menu', exact=True).click(); cust.screenshot(path='/tmp/e2e/mobile.png')
     cust.set_viewport_size({'width':1280,'height':900})
     def finish():
         nav(center, 'Resale & recycling'); press(center, 'Mark collected'); press(center, 'Mark closed')
     step('center finishes the pickup', finish)
+    def shots():
+        # Visual review: every page of every role at laptop and phone width. Only when SHOTS=<folder> is set.
+        import os
+        out = os.environ.get('SHOTS')
+        if not out: return
+        os.makedirs(out, exist_ok=True)
+        sets = [('pub', pub, ['/', '/how-it-works', '/services', '/about', '/contact', '/legal/privacy', '/auth']),
+                ('cust', cust, ['/', '/assistant', '/new', '/history', '/sell-recycle', '/account']),
+                ('center', center, ['/', '/requests', '/jobs', '/technicians', '/calendar', '/collection', '/complaints', '/business', '/account']),
+                ('tech', tech, ['/', '/history', '/account']),
+                ('admin', admin, ['/'])]
+        for name, pg, paths in sets:
+            for w, h in ((1280, 800), (390, 780)):
+                pg.set_viewport_size({'width': w, 'height': h})
+                for p in paths:
+                    pg.goto(U + p); pg.wait_for_timeout(900)
+                    pg.screenshot(path=f"{out}/{name}-{'d' if w > 400 else 'm'}-{p.strip('/').replace('/', '_') or 'home'}.png", full_page=True)
+                if name == 'cust':
+                    pg.goto(U + '/history'); pg.wait_for_timeout(700); pg.locator('a.card.row').first.click(); pg.wait_for_timeout(1200)
+                    pg.screenshot(path=f"{out}/cust-{'d' if w > 400 else 'm'}-request.png", full_page=True)
+            pg.set_viewport_size({'width': 1280, 'height': 900})
+    step('screenshots', shots)
     def tokens():
         cust.reload(); cust.locator('aside').wait_for()
         print('  stored:', cust.evaluate('() => [Object.keys(localStorage), Object.keys(sessionStorage), document.cookie]'), [(c['name'], c['httpOnly']) for c in cust.context.cookies()])
@@ -117,7 +145,9 @@ with sync_playwright() as pw:
             for p in paths:
                 pg.goto(U + p); pg.wait_for_timeout(900)
                 over = pg.evaluate('() => document.documentElement.scrollWidth - document.documentElement.clientWidth')
-                if over > 1: bad.append(f'{p} overflows by {over}px')
+                if over > 1:
+                    who = pg.evaluate("() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.table-wrap')).slice(0, 4).map(e => e.tagName + '.' + e.className + ' < ' + e.parentElement.tagName + '.' + e.parentElement.className)")
+                    bad.append(f'{p} overflows by {over}px: {who}')
                 pg.screenshot(path=f'/tmp/e2e/m-{abs(hash(p + str(id(pg)))) % 10000}.png', full_page=True)
             pg.set_viewport_size({'width': 1280, 'height': 900})
         assert not bad, '; '.join(bad)
@@ -127,7 +157,7 @@ with sync_playwright() as pw:
         add.get_by_label('Email (the invitation is sent here)').fill('gone@t.test'); add.get_by_label('Name', exact=True).fill('Gone'); add.get_by_label('Phone', exact=True).fill('9000000002')
         add.get_by_label('Washing Machine').check(); add.get_by_label('Sun', exact=True).check(); press(center, 'Add technician and send invitation')
         card = center.locator('.card', has_text='gone@t.test').last
-        card.get_by_role('button', name='Remove technician').click(); center.wait_for_timeout(1200)
+        card.get_by_role('button', name='Remove technician').click(); yes(center); center.wait_for_timeout(1200)
         assert center.get_by_text('gone@t.test').count() == 0, 'removed technician still listed'
         assert center.get_by_text('Ravi').count() >= 1, 'other technician disappeared'
     step('center removes a technician', removetech)

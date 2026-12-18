@@ -68,6 +68,26 @@ export function CustomerDisposals({ profile }: { profile: Profile }) {
   return (
     <>
       <h1>Sell or recycle</h1>
+      <div className="sellrec">
+        <div className="card">
+          <h3>Sell or refurbish</h3>
+          <ol className="mini-steps">
+            <li>Submit your appliance details</li>
+            <li>A center inspects or values it</li>
+            <li>You receive a real offer from a partner</li>
+            <li>You accept or reject. Nothing is sold until you accept</li>
+          </ol>
+        </div>
+        <div className="card">
+          <h3>Recycle responsibly</h3>
+          <ol className="mini-steps">
+            <li>Select the appliance</li>
+            <li>Enter pickup details and a preferred time</li>
+            <li>Submit your request</li>
+            <li>Track the collection and the recorded handover</li>
+          </ol>
+        </div>
+      </div>
       <p className="muted">Nothing is sold or collected until you accept an offer.</p>
       <details className="card" open={!!from.category}>
         <summary>New request</summary>

@@ -67,3 +67,11 @@ technician terms and data retention, are unreviewed drafts with placeholders.
 Sign-in tokens are handled by `api/auth.ts` (a Vercel function, also served by `npm run dev`). `npm run preview`
 does not run it. Check it with `npm run test:session`. Pending: live updates (screens refresh every 15 seconds), backups, monitoring.
 "Nearby" means matching PIN code.
+
+
+## Design system
+
+- Styles are in `src/styles.css` (tokens at the top: colours, radii, shadows, fonts). Fonts (Inter, Plus Jakarta Sans) are self-hosted through `@fontsource-variable/*`, so the strict CSP needs no external font host.
+- The pictures on the landing and sign-in pages are our own SVG drawings in `src/lib/art.tsx`. They are not stock photos. To use real photos, put licensed files in `public/` and swap them in there.
+- Shared pieces (stat cards, badges, charts, toasts, confirmation dialog, skeleton loaders) live in `src/lib/ui.tsx`.
+- Visual review: `SHOTS=/tmp/shots bash tests/e2e/run.sh` saves a screenshot of every page of every role at laptop and phone width.

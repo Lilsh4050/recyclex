@@ -1,3 +1,5 @@
+import { CalendarCheck, CalendarClock, CheckCircle2, Clock, Hourglass, Navigation, Phone, Star, Wrench } from 'lucide-react'
+import { ApplianceIcon } from '../lib/art'
 import { directions, MapView } from '../lib/map'
 import { Gallery } from '../lib/media'
 import { rpc, supabase } from '../lib/supabase'
@@ -56,19 +58,24 @@ export function TechnicianJobs() {
   }
   return (
     <>
-      <h1>My jobs</h1>
+      <div className="page-head">
+        <div>
+          <h1>My jobs</h1>
+          <p className="muted">Your next job is at the top.</p>
+        </div>
+      </div>
       {error && <p className="error">{error}</p>}
       <Stats
         items={[
-          ['Today', jobs.filter((j) => istDay(visit(j)) === today).length],
-          ['Upcoming', jobs.filter((j) => istDay(visit(j)) > today).length],
-          ['Active', jobs.filter((j) => j.status !== 'technician_assigned').length],
-          ['Pending', jobs.filter((j) => j.status === 'technician_assigned').length],
-          ['Average rating', average(feedback.data ?? [])],
-          ['Completed', data.filter((j) => ['completed', 'closed'].includes(j.status)).length],
+          ['Today', jobs.filter((j) => istDay(visit(j)) === today).length, CalendarClock],
+          ['Upcoming', jobs.filter((j) => istDay(visit(j)) > today).length, CalendarCheck, 'blue'],
+          ['Active', jobs.filter((j) => j.status !== 'technician_assigned').length, Wrench, 'blue'],
+          ['Pending', jobs.filter((j) => j.status === 'technician_assigned').length, Hourglass, 'amber'],
+          ['Average rating', average(feedback.data ?? []), Star, 'amber'],
+          ['Completed', data.filter((j) => ['completed', 'closed'].includes(j.status)).length, CheckCircle2],
         ]}
       />
-      {jobs.length === 0 && <Empty>No open jobs.</Empty>}
+      {jobs.length === 0 && <Empty icon={CheckCircle2}>No open jobs right now.</Empty>}
       {!!feedback.data?.some((r) => r.review) && (
         <details className="card">
           <summary>Recent reviews</summary>
@@ -86,41 +93,51 @@ export function TechnicianJobs() {
         const q = j.service_quotations.find((x) => x.status === 'selected'),
           p = j.request_private
         return (
-          <div className="card" key={j.id}>
+          <div className="card job" key={j.id}>
             <div className="row">
-              <b>
-                RX-{j.code} · {j.category} · {j.brand} {j.model}
-              </b>
+              <span className="job-code">RX-{j.code}</span>
               <Badge status={j.status} />
             </div>
-            <p className="muted">{j.service_centers?.name}</p>
+            <h3 style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.5rem' }}>
+              <ApplianceIcon category={j.category} size={20} /> {j.category} · {j.brand} {j.model}
+            </h3>
+            <p className="job-time">
+              <Clock size={18} aria-hidden="true" /> {when(q?.starts_at ?? j.preferred_start)}
+            </p>
+            <p className="muted" style={{ marginTop: 0 }}>
+              {j.service_centers?.name}
+            </p>
             <p className="pre">{j.description}</p>
             <p className="muted">
               Customer's preferred slot: {when(j.preferred_start)} to {when(j.preferred_end)}
             </p>
             {q && (
               <p>
-                Visit: {when(q.starts_at)} · Quoted: {money(q.repair_cost)} + {money(q.inspection_charge)} inspection
+                Quoted: {money(q.repair_cost)} + {money(q.inspection_charge)} inspection
               </p>
             )}
             {p && (
-              <p>
-                {p.contact_name} · <a href={`tel:${p.phone}`}>{p.phone}</a>
-                <br />
-                {p.address}
-                <br />
-                <a
-                  target="_blank"
-                  rel="noreferrer"
-                  href={
-                    p.lat != null && p.lng != null
-                      ? directions(p.lat, p.lng)
-                      : `https://www.openstreetmap.org/search?query=${encodeURIComponent(p.address)}`
-                  }
-                >
-                  Navigate
-                </a>
-              </p>
+              <div className="card">
+                <b>{p.contact_name}</b>
+                <p style={{ margin: '0.2rem 0 0.4rem' }}>{p.address}</p>
+                <div className="nav-actions">
+                  <a className="button secondary" href={`tel:${p.phone}`}>
+                    <Phone size={18} aria-hidden="true" /> Call {p.phone}
+                  </a>
+                  <a
+                    className="button"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      p.lat != null && p.lng != null
+                        ? directions(p.lat, p.lng)
+                        : `https://www.openstreetmap.org/search?query=${encodeURIComponent(p.address)}`
+                    }
+                  >
+                    <Navigation size={18} aria-hidden="true" /> Navigate
+                  </a>
+                </div>
+              </div>
             )}
             {p?.lat != null && p.lng != null && <MapView points={[{ lat: p.lat, lng: p.lng, label: p.contact_name }]} />}
             <Gallery folder={j.id} add={j.status === 'on_the_way' ? 'before' : j.status === 'work_started' ? 'after' : undefined} />

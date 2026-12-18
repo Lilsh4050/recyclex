@@ -99,21 +99,23 @@ export default function Admin() {
         </div>
       ))}
       <h2>Audit log (latest 50)</h2>
-      <table>
-        <tbody>
-          {data?.audit.map((a) => (
-            <tr key={a.id}>
-              <td>{when(a.at)}</td>
-              <td>
-                {a.operation.toLowerCase()} {a.table_name}
-              </td>
-              <td>
-                <small>{a.row_id}</small>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table>
+          <tbody>
+            {data?.audit.map((a) => (
+              <tr key={a.id}>
+                <td>{when(a.at)}</td>
+                <td>
+                  {a.operation.toLowerCase()} {a.table_name}
+                </td>
+                <td>
+                  <small>{a.row_id}</small>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }

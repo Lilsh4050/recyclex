@@ -1,12 +1,71 @@
-import { useCallback, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { ArrowLeft, BadgeCheck, Scale, ShieldCheck } from 'lucide-react'
+import { type ReactNode, useCallback, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AuthArt, Logo } from '../lib/art'
 import { Captcha, captchaKey } from '../lib/captcha'
 import { supabase } from '../lib/supabase'
-import { Field, Form, Select } from '../lib/ui'
+import { Field, Form } from '../lib/ui'
 import { TERMS_VERSION } from './Public'
 
+/** Split screen used by every sign-in related page: picture and message on the left, the form on the right. */
+export function AuthShell({ title, intro, children, back }: { title: string; intro?: string; children: ReactNode; back?: boolean }) {
+  return (
+    <div className="auth">
+      <section className="auth-visual" aria-label="About ReCycleX">
+        <Link to="/" className="brand" aria-label="ReCycleX home">
+          <Logo light />
+        </Link>
+        <div className="auth-art" aria-hidden="false">
+          <AuthArt />
+        </div>
+        <div>
+          <h2>Repair Smart. Choose Better. Waste Less.</h2>
+          <p>Compare quotations from verified service centers, follow your repair, and decide whether to repair, resell or recycle.</p>
+          <ul
+            style={{
+              listStyle: 'none',
+              padding: 0,
+              margin: '1.2rem 0 0',
+              display: 'grid',
+              gap: '0.5rem',
+              color: '#ecfdf5',
+              fontSize: '0.92rem',
+            }}
+          >
+            {[
+              [Scale, 'Compare several quotations'],
+              [BadgeCheck, 'Only verified centers can quote'],
+              [ShieldCheck, 'Your address goes only to the center you pick'],
+            ].map(([I, t]) => {
+              const Icon = I as typeof Scale
+              return (
+                <li key={String(t)} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <Icon size={18} color="#4ade80" aria-hidden="true" /> {String(t)}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      </section>
+      <main className="auth-panel">
+        <div className="auth-box">
+          {back !== false && (
+            <Link to="/" className="back">
+              <ArrowLeft size={16} aria-hidden="true" /> Back to home
+            </Link>
+          )}
+          <h1>{title}</h1>
+          {intro && <p className="muted">{intro}</p>}
+          {children}
+        </div>
+      </main>
+    </div>
+  )
+}
+
 export default function Auth() {
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
+  const [params] = useSearchParams()
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(params.get('mode') === 'signup' ? 'signup' : 'login')
   const [message, setMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
   const token = useRef('')
@@ -52,24 +111,37 @@ export default function Auth() {
     setMode(m)
     setMessage('')
   }
+  const title = mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Welcome back'
+  const intro =
+    mode === 'signup'
+      ? 'Join ReCycleX to compare repair quotations and track your repairs.'
+      : mode === 'forgot'
+        ? 'Enter your email and we will send you a link to choose a new password.'
+        : 'Log in to follow your repairs, compare quotations and manage your account.'
   return (
-    <main className="narrow">
-      <h1>{mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Welcome back'}</h1>
+    <AuthShell title={title} intro={intro}>
       <div className="card">
         <Form key={mode} onSubmit={submit} submit={mode === 'signup' ? 'Sign up' : mode === 'forgot' ? 'Send reset link' : 'Log in'}>
           {mode === 'signup' && (
             <>
-              <Select
-                label="I am a"
-                name="role"
-                options={[
-                  ['customer', 'Customer'],
-                  ['center_admin', 'Service center owner'],
-                ]}
-              />
+              <fieldset style={{ border: 0, padding: 0, margin: '0 0 0.4rem' }}>
+                <legend style={{ padding: 0, marginBottom: '0.3rem' }}>I am a</legend>
+                <div className="seg">
+                  <label>
+                    <input type="radio" name="role" value="customer" defaultChecked />
+                    <span>Customer</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="role" value="center_admin" />
+                    <span>Service center owner</span>
+                  </label>
+                </div>
+              </fieldset>
               <Field label="Full name" name="name" maxLength={100} />
               <Field label="Phone number" name="phone" type="tel" pattern="[0-9]{10}" placeholder="10 digits" />
-              <p className="muted">Technicians: choose Customer, use the email your service center added, then accept the invitation.</p>
+              <p className="muted" style={{ fontSize: '0.85rem', marginTop: '-0.3rem' }}>
+                Technicians: choose Customer, use the email your service center added, then accept the invitation.
+              </p>
             </>
           )}
           <Field label="Email" name="email" type="email" />
@@ -77,18 +149,20 @@ export default function Auth() {
           <Captcha key={`${mode}-${attempt}`} onToken={onToken} />
           {mode === 'signup' && (
             <label className="check">
-              <input type="checkbox" required />I agree to the draft <Link to="/legal/terms">terms</Link>&nbsp;and&nbsp;
-              <Link to="/legal/privacy">privacy notice</Link>. Service center owners also agree to the draft&nbsp;
-              <Link to="/legal/center-agreement">center agreement</Link>
+              <input type="checkbox" required />
+              <span>
+                I agree to the draft <Link to="/legal/terms">terms</Link> and <Link to="/legal/privacy">privacy notice</Link>. Service
+                center owners also agree to the draft <Link to="/legal/center-agreement">center agreement</Link>.
+              </span>
             </label>
           )}
         </Form>
         {message && (
-          <p className="success" role="status">
+          <p className="success" role="status" style={{ marginTop: '0.9rem' }}>
             {message}
           </p>
         )}
-        <div className="row">
+        <div className="auth-switch">
           <button type="button" className="link" onClick={() => go(mode === 'login' ? 'signup' : 'login')}>
             {mode === 'login' ? 'Create a new account' : 'Back to log in'}
           </button>
@@ -99,14 +173,17 @@ export default function Auth() {
           )}
         </div>
       </div>
-    </main>
+    </AuthShell>
   )
 }
 
 export function NewPassword({ done, invited }: { done: () => void; invited?: boolean }) {
   return (
-    <main className="narrow">
-      <h1>{invited ? 'Welcome to ReCycleX. Choose a password' : 'Choose a new password'}</h1>
+    <AuthShell
+      back={false}
+      title={invited ? 'Welcome to ReCycleX' : 'Choose a new password'}
+      intro={invited ? 'Choose a password to finish setting up your account.' : 'Pick a strong password that you do not use anywhere else.'}
+    >
       <div className="card">
         <Form
           submit="Save password"
@@ -120,6 +197,6 @@ export function NewPassword({ done, invited }: { done: () => void; invited?: boo
           <Field label="New password" name="password" type="password" minLength={8} />
         </Form>
       </div>
-    </main>
+    </AuthShell>
   )
 }

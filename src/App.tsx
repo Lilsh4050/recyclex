@@ -4,10 +4,12 @@ import {
   Bot,
   Building2,
   CalendarDays,
+  ChevronDown,
   ClipboardList,
   History as HistoryIcon,
   Inbox,
   LayoutDashboard,
+  LogOut,
   type LucideIcon,
   MessageSquareWarning,
   PlusCircle,
@@ -17,10 +19,11 @@ import {
   Users,
   Wrench,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Logo } from './lib/art'
 import { configured, restoreSession, rpc, supabase } from './lib/supabase'
-import { Form, rows, useLoad, when } from './lib/ui'
+import { Form, Loading, rows, useLoad, when } from './lib/ui'
 import Account from './pages/Account'
 import Admin from './pages/Admin'
 import Assistant from './pages/Assistant'
@@ -95,14 +98,19 @@ export default function App() {
 
   if (!configured)
     return (
-      <main>
+      <StatePage>
         <h1>ReCycleX is not connected yet</h1>
         <p>
           Add your Supabase URL and anon key to <code>.env</code> (see README), then restart.
         </p>
-      </main>
+      </StatePage>
     )
-  if (session === undefined) return <main>Loading…</main>
+  if (session === undefined)
+    return (
+      <StatePage>
+        <Loading />
+      </StatePage>
+    )
   if (session && (recovering || session.user.user_metadata?.needs_password))
     return <NewPassword invited={!recovering} done={() => setRecovering(false)} />
   if (!session)
@@ -122,14 +130,22 @@ export default function App() {
     )
   if (error)
     return (
-      <main>
-        <p className="error">{error}</p>
+      <StatePage>
+        <h1>Something went wrong</h1>
+        <p className="error" role="alert">
+          {error}
+        </p>
         <button type="button" onClick={() => supabase.auth.signOut()}>
           Log out
         </button>
-      </main>
+      </StatePage>
     )
-  if (!profile) return <main>Loading your account…</main>
+  if (!profile)
+    return (
+      <StatePage>
+        <Loading />
+      </StatePage>
+    )
 
   const account = <Account profile={profile} email={session.user.email!} saved={loadProfile} />
   const pages: Record<Profile['role'], [string, string, ReactNode][]> = {
@@ -171,21 +187,51 @@ export default function App() {
   return <Shell profile={profile} pages={pages[profile.role]} />
 }
 
+function StatePage({ children }: { children: ReactNode }) {
+  return (
+    <div className="state-page">
+      <div className="state-box">
+        <Link to="/" className="brand">
+          <Logo />
+        </Link>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** Closes a menu when the person clicks outside it or presses Escape. */
+function useDismiss(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return
+    const click = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.pop')) close()
+    }
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    document.addEventListener('mousedown', click)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', click)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open, close])
+}
+
 function Shell({ profile, pages }: { profile: Profile; pages: [string, string, ReactNode][] }) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the listed values change, on purpose
   useEffect(() => setOpen(false), [pathname])
   return (
-    <div className="shell">
+    <div className={`shell role-${profile.role}`}>
       <aside className={open ? 'open' : ''}>
-        <Link to="/" className="brand">
-          ReCycle<b>X</b>
+        <Link to="/" className="brand" aria-label="ReCycleX home">
+          <Logo />
         </Link>
-        <button type="button" className="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="menu secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
           Menu
         </button>
-        <nav>
+        <nav aria-label="Main">
           {pages.map(([path, label]) => {
             const Icon = (path === '/' ? ROLE_HOME[profile.role] : undefined) ?? ICONS[path]
             return (
@@ -201,22 +247,70 @@ function Shell({ profile, pages }: { profile: Profile; pages: [string, string, R
             <small>{profile.role.replace('_', ' ')}</small>
           </p>
           <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>
-            Log out
+            <LogOut size={16} aria-hidden="true" /> Log out
           </button>
         </nav>
       </aside>
-      <main>
-        <Notifications />
-        {profile.role === 'customer' && <TechnicianInvites />}
-        <Routes>
-          {pages.map(([path, , element]) => (
-            <Route key={path} path={path} element={element} />
-          ))}
-          {profile.role === 'customer' && <Route path="/request/:id" element={<RequestDetail />} />}
-          <Route path="/legal/:page" element={<Legal />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+      <div className="content">
+        <header className="topbar">
+          <Notifications />
+          <ProfileMenu profile={profile} />
+        </header>
+        <main>
+          {profile.role === 'customer' && <TechnicianInvites />}
+          <Routes>
+            {pages.map(([path, , element]) => (
+              <Route key={path} path={path} element={element} />
+            ))}
+            {profile.role === 'customer' && <Route path="/request/:id" element={<RequestDetail />} />}
+            <Route path="/legal/:page" element={<Legal />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+/** The signed-in person's menu. The menu itself exists only while open, so there is one Log out button at a time. */
+function ProfileMenu({ profile }: { profile: Profile }) {
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, close)
+  const initial = (profile.full_name || '?').trim().charAt(0).toUpperCase()
+  return (
+    <div className="pop">
+      <button
+        type="button"
+        className="icon-btn me-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="avatar" aria-hidden="true">
+          {initial}
+        </span>
+        <span className="nm">{profile.full_name || 'Account'}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="menu-panel" role="menu">
+          <div className="who-line">
+            {profile.full_name || 'Account'}
+            <br />
+            <small className="muted" style={{ textTransform: 'capitalize', fontWeight: 500 }}>
+              {profile.role.replace('_', ' ')}
+            </small>
+          </div>
+          <Link to="/account" role="menuitem" onClick={close}>
+            <UserRound size={18} aria-hidden="true" /> Profile and settings
+          </Link>
+          <button type="button" role="menuitem" onClick={() => supabase.auth.signOut()}>
+            <LogOut size={18} aria-hidden="true" /> Sign out
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -258,29 +352,40 @@ function Notifications() {
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(10),
     ),
   )
+  const [open, setOpen] = useState(false)
   const unread = data?.filter((n) => !n.read).length ?? 0
+  const close = useCallback(() => {
+    setOpen(false)
+    if (unread) void rpc('mark_notifications_read').then(reload)
+  }, [unread, reload])
+  useDismiss(open, close)
   return (
-    <details
-      className="bell"
-      onToggle={async (e) => {
-        if (!e.currentTarget.open && unread) {
-          await rpc('mark_notifications_read')
-          await reload()
-        }
-      }}
-    >
-      <summary>
-        <Bell size={16} aria-hidden="true" /> Notifications{unread > 0 && <span className="count">{unread}</span>}
-      </summary>
-      {data?.length ? (
-        data.map((n) => (
-          <p key={n.id} className={n.read ? 'muted' : ''}>
-            {n.message} <small>{when(n.created_at)}</small>
-          </p>
-        ))
-      ) : (
-        <p className="muted">Nothing yet.</p>
+    <div className="pop">
+      <button type="button" className="icon-btn" aria-haspopup="true" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <Bell size={18} aria-hidden="true" />
+        <span className="sr-only">Notifications</span>
+        {unread > 0 && (
+          <span className="count">
+            {unread}
+            <span className="sr-only"> unread</span>
+          </span>
+        )}
+      </button>
+      {open && (
+        <section className="menu-panel" aria-label="Notifications">
+          <h4>Notifications</h4>
+          {data?.length ? (
+            data.map((n) => (
+              <p key={n.id} className={n.read ? 'muted' : ''}>
+                {n.message}
+                <small>{when(n.created_at)}</small>
+              </p>
+            ))
+          ) : (
+            <p className="muted">Nothing yet.</p>
+          )}
+        </section>
       )}
-    </details>
+    </div>
   )
 }
